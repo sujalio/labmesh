@@ -8,6 +8,7 @@ import {
   stopDbConnectionRetries,
 } from './db/connection.js';
 import { createApp } from './app.js';
+import './models/user.model.js';
 
 // Automatically load local .env file if running on host development machine
 if (fs.existsSync('.env')) {

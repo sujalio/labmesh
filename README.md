@@ -4,9 +4,9 @@ LabMesh is a distributed resource orchestration and job scheduling platform desi
 
 ---
 
-## Current Status: Phase 2 (Service and Worker Scaffolds)
+## Current Status: Phase 3A Verified (Per-Service MongoDB Connections & Models)
 
-This repository contains the Phase 1 foundation and the Phase 2 service/worker scaffolds. Phase 2 adds startup and infrastructure health endpoints only; database ownership, gateway, and message-broker setup are later phases.
+This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, and verified Phase 3A per-service MongoDB connections, DB-backed readiness checks, and foundational Mongoose models. Phase 3B (least-privilege database users and authentication migration), gateway, Redis, Kafka, RabbitMQ, and full Compose integration belong to later phases.
 
 ### What is Implemented in Phase 1
 
@@ -26,7 +26,13 @@ This repository contains the Phase 1 foundation and the Phase 2 service/worker s
 - **Worker scaffold:** A separate `workers/execution-worker` workspace with startup, health endpoints, Dockerfile, and `.env.example`. It does not consume messages or execute jobs.
 - **Workspace layout:** npm workspaces now include both `services/*` and `workers/*`.
 
-Phase 2 service readiness endpoints currently confirm the process shell is up. Phase 3 will connect each service to its own MongoDB database and make readiness depend on that connection.
+In Phase 2, those service readiness endpoints only confirmed the process shell was up; in Phase 3A, each of the seven business services connects to its own logical MongoDB database and bases `/health/ready` on that connection.
+
+### What is Implemented in Phase 3A
+
+- **Per-Service Database Ownership:** Each of the seven business services (`auth`, `request`, `resource`, `scheduler`, `job`, `notification`, `audit`) has its own logical MongoDB database, environment-based `MONGODB_URI`, bounded connection/retry/shutdown handling, DB-backed `/health/ready`, and one foundational Mongoose model.
+- **Worker Isolation:** `workers/execution-worker` remains database-free with no Mongoose dependency or model.
+- **Phase 3A Verification:** Six host service health checks passed; initial unavailable readiness returned `503` and recovered in the same process; an established connection transitioned `connected` -> `503` -> `connected`; and seven Phase 3A Docker images built with temporary containers returning `live=ok` and `ready=ok` (`database=connected`). Database authentication and CRUD behavior are not yet implemented or verified.
 
 ### Not Implemented Yet
 
