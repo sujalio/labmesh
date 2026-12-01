@@ -4,9 +4,9 @@ LabMesh is a distributed resource orchestration and job scheduling platform desi
 
 ---
 
-## Current Status: Phase 1 (Project Foundation)
+## Current Status: Phase 2 (Service and Worker Scaffolds)
 
-This repository currently implements **Phase 1: Project Foundation only**.
+This repository contains the Phase 1 foundation and the Phase 2 service/worker scaffolds. Phase 2 adds startup and infrastructure health endpoints only; database ownership, gateway, and message-broker setup are later phases.
 
 ### What is Implemented in Phase 1
 
@@ -20,7 +20,15 @@ This repository currently implements **Phase 1: Project Foundation only**.
 - **Automated Verification:** Unit tests (16 tests across 4 suites), HTTP integration tests, code linting (ESLint 9), formatting checks (Prettier 3), and an isolated multi-document transaction commit/rollback verification script targeting dedicated database `labmesh_tx_verify`.
 - **CI Workflow:** GitHub Actions configuration running linting, formatting, and unit tests on Node.js 24 LTS.
 
-### What is NOT Implemented in Phase 1
+### What is Implemented in Phase 2
+
+- **Independent service shells:** Request, Resource, Scheduler, Job, Notification, and Audit Services each have a minimal Express workspace, controller/router health structure, startup file, Dockerfile, and `.env.example`.
+- **Worker scaffold:** A separate `workers/execution-worker` workspace with startup, health endpoints, Dockerfile, and `.env.example`. It does not consume messages or execute jobs.
+- **Workspace layout:** npm workspaces now include both `services/*` and `workers/*`.
+
+Phase 2 service readiness endpoints currently confirm the process shell is up. Phase 3 will connect each service to its own MongoDB database and make readiness depend on that connection.
+
+### Not Implemented Yet
 
 - **No Business Logic:** No user registration, credential storage, password hashing, token generation (JWT), or role-based access control.
 - **No Microservice APIs:** No request intake, resource inventory, scheduling algorithms, job execution, worker tasks, notifications, or audit streaming.
