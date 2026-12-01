@@ -4,9 +4,9 @@ LabMesh is a distributed resource orchestration and job scheduling platform desi
 
 ---
 
-## Current Status: Phase 3A Verified (Per-Service MongoDB Connections & Models)
+## Current Status: Phase 4 Live Verified (NGINX API Gateway)
 
-This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, and verified Phase 3A per-service MongoDB connections, DB-backed readiness checks, and foundational Mongoose models. Phase 3B (least-privilege database users and authentication migration), gateway, Redis, Kafka, RabbitMQ, and full Compose integration belong to later phases.
+This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, and the live-verified Phase 4 NGINX API Gateway. Redis, Kafka, RabbitMQ, and full seven-service Compose integration belong to later phases. Always include `compose.auth.yaml` when starting this authenticated stack.
 
 ### What is Implemented in Phase 1
 
@@ -32,13 +32,24 @@ In Phase 2, those service readiness endpoints only confirmed the process shell w
 
 - **Per-Service Database Ownership:** Each of the seven business services (`auth`, `request`, `resource`, `scheduler`, `job`, `notification`, `audit`) has its own logical MongoDB database, environment-based `MONGODB_URI`, bounded connection/retry/shutdown handling, DB-backed `/health/ready`, and one foundational Mongoose model.
 - **Worker Isolation:** `workers/execution-worker` remains database-free with no Mongoose dependency or model.
-- **Phase 3A Verification:** Six host service health checks passed; initial unavailable readiness returned `503` and recovered in the same process; an established connection transitioned `connected` -> `503` -> `connected`; and seven Phase 3A Docker images built with temporary containers returning `live=ok` and `ready=ok` (`database=connected`). Database authentication and CRUD behavior are not yet implemented or verified.
+- **Phase 3A Verification:** Six host service health checks passed; initial unavailable readiness returned `503` and recovered in the same process; an established connection transitioned `connected` -> `503` -> `connected`; and seven Phase 3A Docker images built with temporary containers returning `live=ok` and `ready=ok` (`database=connected`). Business CRUD behavior is not implemented or verified.
+
+### What Is Verified in Phase 3B
+
+- **MongoDB Access Control:** An authenticated Compose overlay uses the existing replica set, a keyfile stored in the existing persistent volume, a root admin, and seven separate `readWrite` users scoped to their own logical databases. The Auth Service connects as `labmesh_auth_user`.
+- **Access Verification:** `node scripts/mongodb/verify-auth.mjs` confirmed the admin role, unauthenticated access denial, and own-database access with cross-database denial for all seven service users. See `docs/phase-3/mongodb-ownership-and-migration.md` for the migration checkpoints and rollback command.
+- **Fresh Installation:** `scripts/mongodb/verify-fresh-compose.ps1` initialized a separate fresh-volume replica set, created the seven service users, verified access isolation, and cleaned up the disposable resources. A new installation still requires passwords in `.env` and a readable keyfile in the target MongoDB volume before starting Compose.
+
+### What Is Verified in Phase 4
+
+- **Gateway configuration:** Uses exact NGINX `1.27.5-alpine`, seven `/api/v1/*` routes, dynamic Docker DNS upstreams, shared proxy headers, correlation IDs, JSON errors, and rate limiting. Auth Service is exposed only inside the Compose network; NGINX is the only published application entry point.
+- **Verification:** Compose validation, NGINX image build and syntax, loopback port policy, all required route and error probes, request IDs, and rate limiting passed live checks. Docker logged expected DNS lookup failures for services absent from the current Compose stack; the gateway stayed healthy and returned JSON 502 responses. See [api-gateway/README.md](file:///c:/Users/monus/OneDrive/Desktop/labmesh/api-gateway/README.md) and [phase-4-report.md](file:///c:/Users/monus/OneDrive/Desktop/labmesh/docs/phase-reports/phase-4-report.md).
 
 ### Not Implemented Yet
 
 - **No Business Logic:** No user registration, credential storage, password hashing, token generation (JWT), or role-based access control.
 - **No Microservice APIs:** No request intake, resource inventory, scheduling algorithms, job execution, worker tasks, notifications, or audit streaming.
-- **No Production Infrastructure:** No MongoDB authentication, TLS encryption, multi-node replica set, or cloud deployment.
+- **No Production Infrastructure:** The local MongoDB stack has access control but no TLS encryption, multi-node replica set, or cloud deployment.
 
 ---
 
@@ -66,6 +77,8 @@ Copy the environment template to create your local `.env` file (which is ignored
 Copy-Item .env.example .env
 ```
 
+Set a unique admin password and seven unique service passwords in `.env` before starting an authenticated stack. Replace the example Auth Service URI password for host execution, and prepare the MongoDB keyfile as described in `docs/phase-3/mongodb-ownership-and-migration.md`. If you have an existing `.env` and volume, keep them; do not overwrite either one with the examples.
+
 > [!NOTE]
 > If host port `27017` is already in use by a local MongoDB instance on your machine, edit `.env` and set `MONGO_HOST_PORT=27018`. Inside the Docker network, service-to-service communication always uses `mongodb:27017`.
 
@@ -91,21 +104,35 @@ npm test
 ### 4. Start the Local Docker Compose Stack
 
 ```powershell
-docker compose up -d --build
+docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml up -d --build
 ```
 
 Verify container states:
 
 ```powershell
-docker compose ps
+docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml ps
 ```
 
 ### 5. Verify Health Endpoints
 
-- **Liveness:**
+- **Gateway Health:**
 
   ```powershell
-  Invoke-RestMethod -Uri "http://127.0.0.1:3000/health/live"
+  Invoke-RestMethod -Uri "http://127.0.0.1:8080/health"
+  ```
+
+  The gateway binds to loopback by default. Set `API_GATEWAY_BIND_HOST=0.0.0.0` in `.env` only when non-loopback access is explicitly desired.
+
+- **Auth Readiness via Gateway:**
+
+  ```powershell
+  Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/auth/health/ready"
+  ```
+
+- **Auth Liveness via Gateway:**
+
+  ```powershell
+  Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/auth/health/live"
   ```
 
   _Expected:_ HTTP `200 OK`, JSON body:
@@ -114,51 +141,28 @@ docker compose ps
   { "status": "ok", "service": "auth-service", "timestamp": "...", "uptimeSeconds": 14 }
   ```
 
-- **Readiness:**
-  ```powershell
-  Invoke-RestMethod -Uri "http://127.0.0.1:3000/health/ready"
-  ```
-  _Expected:_ HTTP `200 OK`, JSON body:
-  ```json
-  { "status": "ok", "service": "auth-service", "database": "connected", "timestamp": "..." }
-  ```
+### 6. Verify Authenticated MongoDB Access
 
-### 6. Run the MongoDB Multi-Document Transaction Integration Check
-
-Verify that the local single-node replica set supports ACID multi-document transactions in a dedicated test database (`labmesh_tx_verify`):
+Check that anonymous access is denied, the admin user has its root role, and each service user can access only its owning database:
 
 ```powershell
-npm run test:transactions
+node scripts/mongodb/verify-auth.mjs
 ```
 
-_Expected output:_
-
-```text
-[tx-verify] Target Host: 127.0.0.1:27018
-[tx-verify] Target Database: labmesh_tx_verify
-[tx-verify] Connected to MongoDB.
-[tx-verify] Confirmed replica set membership: rs0
-[tx-verify] Running Test 1: Commit Multi-Document Transaction...
-[tx-verify] PASS: Multi-document transaction commit verified successfully (2 documents persisted).
-[tx-verify] Running Test 2: Abort / Rollback Multi-Document Transaction...
-[tx-verify] PASS: Multi-document transaction rollback verified successfully (0 documents persisted).
-[tx-verify] SUCCESS: All multi-document transaction checks passed.
-[tx-verify] Cleaning up run-specific test documents...
-[tx-verify] Cleanup completed (2 documents deleted). Database and collections preserved.
-```
+Expected: nine `[verify-auth] PASS` lines. The earlier `npm run test:transactions` utility targets an unauthenticated test database and does not run against this authenticated stack without separate test credentials.
 
 ### 7. Stop the Stack (Preserving Data)
 
 To stop the containers without destroying your database volume:
 
 ```powershell
-docker compose stop
+docker compose -f compose.yaml -f compose.auth.yaml stop
 ```
 
 or
 
 ```powershell
-docker compose down
+docker compose -f compose.yaml -f compose.auth.yaml down
 ```
 
 > [!CAUTION]
@@ -170,8 +174,8 @@ docker compose down
 
 - **Single-Stage Container Build:** The Auth Service Dockerfile is a single-stage container build utilizing `node:24-alpine` as runner; it is not multi-stage.
 - **Development Only:** The MongoDB instance runs as a single-node replica set (`rs0`) solely to provide multi-document transaction semantics required by the LabMesh scheduling architecture. It does **not** provide high availability, automated failover, or physical redundancy.
-- **Port Binding:** Database ports are explicitly bound to `127.0.0.1` (`localhost`) to prevent exposing the unauthenticated database to local network interfaces.
-- **Credential Segmentation:** Database authentication is not implemented in this phase. Production-grade access controls and authentication will be introduced in subsequent hardening phases.
+- **Port Binding:** Database ports are explicitly bound to `127.0.0.1` (`localhost`); the authenticated overlay remains local development infrastructure.
+- **Credential Segmentation:** The authenticated overlay uses per-service MongoDB users, with credentials in ignored local `.env`. The base Compose file alone still starts MongoDB without access control; use both Compose files for this migrated volume.
 
 ---
 
@@ -187,3 +191,6 @@ docker compose down
 - **Phase Reports:**
   - [Phase 0 Report](file:///c:/Users/monus/OneDrive/Desktop/labmesh/docs/phase-reports/phase-0-report.md)
   - [Phase 1 Report](file:///c:/Users/monus/OneDrive/Desktop/labmesh/docs/phase-reports/phase-1-report.md)
+  - [Phase 3A Report](file:///c:/Users/monus/OneDrive/Desktop/labmesh/docs/phase-reports/phase-3a-report.md)
+  - [Phase 3B Report](file:///c:/Users/monus/OneDrive/Desktop/labmesh/docs/phase-reports/phase-3b-report.md)
+  - [Phase 4 Report](file:///c:/Users/monus/OneDrive/Desktop/labmesh/docs/phase-reports/phase-4-report.md)

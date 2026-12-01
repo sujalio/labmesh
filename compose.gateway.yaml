@@ -1,0 +1,19 @@
+# Phase 4 NGINX API Gateway overlay.
+# Always combine with compose.yaml and compose.auth.yaml when running the authenticated stack:
+#   docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml up -d
+# Do NOT start the existing volume with compose.yaml alone.
+
+services:
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    ports:
+      - '${API_GATEWAY_BIND_HOST:-127.0.0.1}:${API_GATEWAY_HOST_PORT:-8080}:8080'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 2s
+    restart: unless-stopped

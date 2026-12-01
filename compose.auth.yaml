@@ -1,0 +1,46 @@
+# Phase 3B authenticated overlay for the prepared labmesh_mongodb_data volume.
+# Apply only after /data/db/keyfile is installed with mongodb ownership and mode 0400.
+# This file is not loaded by plain `docker compose up`.
+services:
+  mongodb:
+    command: ['--replSet', 'rs0', '--bind_ip_all', '--keyFile', '/data/db/keyfile']
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set the admin username in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set the admin password in .env}
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - |
+          const admin = db.getSiblingDB('admin');
+          if (admin.auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD)?.ok !== 1) throw new Error('Admin authentication failed');
+          if (admin.adminCommand({ ping: 1 }).ok !== 1) throw new Error('MongoDB ping failed');
+          const hello = admin.adminCommand({ hello: 1 });
+          if (hello.isreplicaset !== true && hello.setName !== 'rs0') throw new Error('MongoDB is still running the temporary initialization server');
+
+  mongodb-init:
+    volumes:
+      - ./scripts/mongodb:/scripts/mongodb:ro
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set the admin username in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set the admin password in .env}
+      MONGO_AUTH_PASSWORD: ${MONGO_AUTH_PASSWORD:?Set the Auth Service password in .env}
+      MONGO_REQUEST_PASSWORD: ${MONGO_REQUEST_PASSWORD:?Set the Request Service password in .env}
+      MONGO_RESOURCE_PASSWORD: ${MONGO_RESOURCE_PASSWORD:?Set the Resource Service password in .env}
+      MONGO_SCHEDULER_PASSWORD: ${MONGO_SCHEDULER_PASSWORD:?Set the Scheduler Service password in .env}
+      MONGO_JOB_PASSWORD: ${MONGO_JOB_PASSWORD:?Set the Job Service password in .env}
+      MONGO_NOTIFICATION_PASSWORD: ${MONGO_NOTIFICATION_PASSWORD:?Set the Notification Service password in .env}
+      MONGO_AUDIT_PASSWORD: ${MONGO_AUDIT_PASSWORD:?Set the Audit Service password in .env}
+    command:
+      - mongosh
+      - --host
+      - mongodb:27017
+      - --quiet
+      - --file
+      - /scripts/mongodb/bootstrap-authenticated-replica.js
+
+  auth-service:
+    environment:
+      MONGODB_URI: mongodb://labmesh_auth_user:${MONGO_AUTH_PASSWORD:?Set the Auth Service password in .env}@mongodb:27017/labmesh_auth?authSource=labmesh_auth&replicaSet=rs0

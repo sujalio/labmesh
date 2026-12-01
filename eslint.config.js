@@ -22,4 +22,13 @@ export default [
       'no-console': 'off',
     },
   },
+  {
+    files: ['scripts/mongodb/**/*.js'],
+    languageOptions: {
+      globals: {
+        db: 'readonly',
+        print: 'readonly',
+      },
+    },
+  },
 ];

@@ -5,6 +5,11 @@ node_modules/
 .env
 .env.local
 .env.*.local
+services/*/.env
+workers/*/.env
+
+# Local MongoDB replica-set keyfile (never commit)
+infra/mongodb/keyfile
 
 # Logs
 logs/

@@ -57,8 +57,7 @@ services:
     build:
       context: .
       dockerfile: services/auth-service/Dockerfile
-    ports:
-      - '127.0.0.1:${AUTH_SERVICE_HOST_PORT:-3000}:3000'
+    expose: ['3000']
     environment:
       - NODE_ENV=development
       - PORT=3000
