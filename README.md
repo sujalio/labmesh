@@ -4,9 +4,9 @@ LabMesh is a distributed resource orchestration and job scheduling platform desi
 
 ---
 
-## Current Status: Phase 4 Live Verified (NGINX API Gateway)
+## Current Status: Phase 5 Redis Foundation
 
-This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, and the live-verified Phase 4 NGINX API Gateway. Redis, Kafka, RabbitMQ, and full seven-service Compose integration belong to later phases. Always include `compose.auth.yaml` when starting this authenticated stack.
+This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, the live-verified Phase 4 NGINX API Gateway, and the Phase 5 Redis infrastructure foundation. Redis is not yet used by any application service or worker. Kafka, RabbitMQ, and full seven-service Compose integration belong to later phases. Always include `compose.auth.yaml` when starting this authenticated stack.
 
 ### What is Implemented in Phase 1
 
@@ -45,6 +45,12 @@ In Phase 2, those service readiness endpoints only confirmed the process shell w
 - **Gateway configuration:** Uses exact NGINX `1.27.5-alpine`, seven `/api/v1/*` routes, dynamic Docker DNS upstreams, shared proxy headers, correlation IDs, JSON errors, and rate limiting. Auth Service is exposed only inside the Compose network; NGINX is the only published application entry point.
 - **Verification:** Compose validation, NGINX image build and syntax, loopback port policy, all required route and error probes, request IDs, and rate limiting passed live checks. Docker logged expected DNS lookup failures for services absent from the current Compose stack; the gateway stayed healthy and returned JSON 502 responses. See [api-gateway/README.md](file:///c:/Users/monus/OneDrive/Desktop/labmesh/api-gateway/README.md) and [phase-4-report.md](file:///c:/Users/monus/OneDrive/Desktop/labmesh/docs/phase-reports/phase-4-report.md).
 
+### What Is Implemented in Phase 5
+
+- **Redis Foundation:** Pinned `redis:7.4.2-alpine` overlay (`compose.redis.yaml`), protected by a local `REDIS_PASSWORD`, bound to `127.0.0.1`, with AOF persistence on the named `redis_data` volume, a 256 MB `noeviction` memory policy, and an authenticated health check.
+- **No Application Integration:** No service, worker, or gateway connects to Redis or performs Redis operations. Planned key namespaces and persistence/security rationale are documented in [infra/redis/README.md](infra/redis/README.md).
+- **Verification:** See [phase-5-report.md](docs/phase-reports/phase-5-report.md) for live status, auth, persistence, network, non-regression, and repository checks.
+
 ### Not Implemented Yet
 
 - **No Business Logic:** No user registration, credential storage, password hashing, token generation (JWT), or role-based access control.
@@ -77,10 +83,12 @@ Copy the environment template to create your local `.env` file (which is ignored
 Copy-Item .env.example .env
 ```
 
-Set a unique admin password and seven unique service passwords in `.env` before starting an authenticated stack. Replace the example Auth Service URI password for host execution, and prepare the MongoDB keyfile as described in `docs/phase-3/mongodb-ownership-and-migration.md`. If you have an existing `.env` and volume, keep them; do not overwrite either one with the examples.
+Set a unique admin password, seven unique service passwords, and a unique `REDIS_PASSWORD` in `.env` before starting the authenticated stack. Replace the example Auth Service URI password for host execution, and prepare the MongoDB keyfile as described in `docs/phase-3/mongodb-ownership-and-migration.md`. If you have an existing `.env` and volume, keep them; do not overwrite either one with the examples.
 
 > [!NOTE]
 > If host port `27017` is already in use by a local MongoDB instance on your machine, edit `.env` and set `MONGO_HOST_PORT=27018`. Inside the Docker network, service-to-service communication always uses `mongodb:27017`.
+
+> Redis has its own loopback host port (`REDIS_HOST_PORT=6379`) and password (`REDIS_PASSWORD`) in `.env`; do not reuse a MongoDB password.
 
 ### 2. Install Project Dependencies
 
