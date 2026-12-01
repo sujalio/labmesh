@@ -1,0 +1,77 @@
+# ==============================================================================
+# LabMesh Phase 1 Local Development Compose Stack
+#
+# Services:
+#   - mongodb: Single-node MongoDB replica set ('rs0') with persistence on a named volume.
+#   - mongodb-init: Narrowly scoped idempotent replica set initializer.
+#   - auth-service: Minimal Auth Service Express shell.
+#
+# Security:
+#   - Published ports are bound to 127.0.0.1 for local development only.
+#   - No production-grade authentication or high availability is implied.
+# ==============================================================================
+
+services:
+  mongodb:
+    image: mongo:7.0.14
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    ports:
+      - '127.0.0.1:${MONGO_HOST_PORT:-27017}:27017'
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ['CMD-SHELL', 'mongosh --port 27017 --eval "db.adminCommand(''ping'')" --quiet']
+      interval: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+
+  mongodb-init:
+    image: mongo:7.0.14
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: 'no'
+    command: >
+      bash -c "
+        echo 'Checking MongoDB replica set status...';
+        mongosh --host mongodb:27017 --eval '
+          try {
+            var status = rs.status();
+            if (status.ok === 1) {
+              console.log(\"Replica set rs0 is already initiated.\");
+            }
+          } catch (e) {
+            console.log(\"Initiating single-node replica set rs0...\");
+            var res = rs.initiate({
+              _id: \"rs0\",
+              members: [{ _id: 0, host: \"mongodb:27017\" }]
+            });
+            console.log(\"rs.initiate result:\", JSON.stringify(res));
+          }
+        ' --quiet
+      "
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    ports:
+      - '127.0.0.1:${AUTH_SERVICE_HOST_PORT:-3000}:3000'
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - MONGODB_URI=mongodb://mongodb:27017/labmesh_auth?replicaSet=rs0
+      - MONGODB_CONNECT_TIMEOUT_MS=5000
+      - MONGODB_READINESS_TIMEOUT_MS=2000
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      mongodb-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+    name: labmesh_mongodb_data

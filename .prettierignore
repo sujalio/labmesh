@@ -1,0 +1,5 @@
+node_modules/
+package-lock.json
+coverage/
+docs/phase-0/
+docs/phase-reports/phase-0-report.md

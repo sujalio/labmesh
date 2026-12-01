@@ -1,0 +1,23 @@
+{
+  "name": "labmesh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "services/*"
+  ],
+  "scripts": {
+    "start": "npm run start --workspace=@labmesh/auth-service",
+    "dev": "npm run dev --workspace=@labmesh/auth-service",
+    "lint": "eslint .",
+    "format:check": "prettier --check \"**/*.{js,mjs,json,md,yml,yaml}\"",
+    "format": "prettier --write \"**/*.{js,mjs,json,md,yml,yaml}\"",
+    "test": "npm run test --workspace=@labmesh/auth-service && node --test test/**/*.test.js",
+    "test:transactions": "node scripts/verify-transactions.mjs"
+  },
+  "devDependencies": {
+    "eslint": "^9.20.0",
+    "mongoose": "^8.12.2",
+    "prettier": "^3.5.0"
+  }
+}
