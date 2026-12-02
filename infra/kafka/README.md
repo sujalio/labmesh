@@ -53,4 +53,4 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server l
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe
 ```
 
-See `docs/phase-reports/phase-6-report.md` for the verified runtime state and repository checks.
+The root [README](../../README.md) summarizes the current verified stack and validation commands.
