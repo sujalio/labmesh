@@ -1,6 +1,6 @@
 # LabMesh
 
-LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; business workflows are planned, not implemented.
+LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; Auth and Resource endpoints are implemented, while other business workflows remain planned.
 
 ## Architecture
 
@@ -133,10 +133,14 @@ npm.cmd run format:check
 
 ## Current status
 
+### Resource registry
+
+The Resource Service exposes authenticated `GET /` and `GET /:id` plus admin-only `POST /`, `PATCH /:id`, and `DELETE /:id` under the gateway prefix `/api/v1/resources/`. Resource records have a name, capabilities, an enabled or disabled admin status, and metadata. The service verifies Auth Service JWTs using the shared local `JWT_SECRET`; it stores resources only in `labmesh_resources`.
+
 ### Auth signup, login, and administration
 
 The Auth Service now exposes `POST /signup` (public accounts always receive `user`), `POST /login` (one endpoint for users and admins), authenticated `GET /me`, and admin-only `GET /admin/users` and `PATCH /admin/users/:id/role`. Through the gateway these appear under `/api/v1/auth/`. Passwords use scrypt hashes; short-lived HS256 access tokens use `JWT_SECRET` from ignored local `.env`. To bootstrap the first admin, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` only for a targeted run of `node services/auth-service/src/scripts/seed-admin.js`; the script is idempotent and never opens public admin signup. Redis, Kafka, and RabbitMQ client integrations remain future work.
 
 **Implemented and verified:** the seven independent service shells and isolated MongoDB connections, authenticated replica set, NGINX routing and health checks, persistent Redis/Kafka/RabbitMQ foundations, and the stateless worker shell. The full Compose stack has 13 healthy long-running containers and three successful one-shot initializers.
 
-**Planned:** request/resource CRUD, scheduling algorithms, job execution and retries, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.
+**Planned:** request CRUD, scheduling algorithms, job execution and retries, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.
