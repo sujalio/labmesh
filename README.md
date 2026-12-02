@@ -4,9 +4,9 @@ LabMesh is a distributed resource orchestration and job scheduling platform desi
 
 ---
 
-## Current Status: Phase 5 Redis Foundation
+## Current Status: Phase 6 Kafka Foundation (live verified)
 
-This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, the live-verified Phase 4 NGINX API Gateway, and the Phase 5 Redis infrastructure foundation. Redis is not yet used by any application service or worker. Kafka, RabbitMQ, and full seven-service Compose integration belong to later phases. Always include `compose.auth.yaml` when starting this authenticated stack.
+This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, the live-verified Phase 4 NGINX API Gateway, the Phase 5 Redis infrastructure foundation, and the Phase 6 Kafka infrastructure foundation. Redis and Kafka are not yet used by application services or workers. RabbitMQ and full seven-service Compose integration belong to later phases. Always include `compose.auth.yaml` when starting this authenticated stack.
 
 ### What is Implemented in Phase 1
 
@@ -50,6 +50,13 @@ In Phase 2, those service readiness endpoints only confirmed the process shell w
 - **Redis Foundation:** Pinned `redis:7.4.2-alpine` overlay (`compose.redis.yaml`), protected by a local `REDIS_PASSWORD`, bound to `127.0.0.1`, with AOF persistence on the named `redis_data` volume, a 256 MB `noeviction` memory policy, and an authenticated health check.
 - **No Application Integration:** No service, worker, or gateway connects to Redis or performs Redis operations. Planned key namespaces and persistence/security rationale are documented in [infra/redis/README.md](infra/redis/README.md).
 - **Verification:** See [phase-5-report.md](docs/phase-reports/phase-5-report.md) for live status, auth, persistence, network, non-regression, and repository checks.
+
+### What Is Implemented in Phase 6
+
+- **Kafka Foundation:** Pinned `apache/kafka:3.9.2` single-node KRaft broker, loopback-only host listener, internal `kafka:9092` listener, and persistent `kafka_data` volume. Version 3.9.2 includes the upstream fix for [KAFKA-18281](https://issues.apache.org/jira/browse/KAFKA-18281); the listener binds use wildcard syntax.
+- **Explicit Topic Governance:** An idempotent initializer creates only `request-events`, `resource-events`, `job-events`, and `user-events`, each with three partitions and replication factor one. Automatic topic creation is disabled.
+- **No Application Integration:** No producer, consumer, event schema, or event-processing logic is implemented. The planned topic roles and safe verification commands are documented in [infra/kafka/README.md](infra/kafka/README.md).
+- **Verification Status:** The broker is healthy, the KRaft quorum has leader 1, and `kafka-init` created exactly four three-partition topics with replication factor one. See [phase-6-report.md](docs/phase-reports/phase-6-report.md) for all live checks.
 
 ### Not Implemented Yet
 
