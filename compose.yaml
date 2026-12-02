@@ -254,6 +254,7 @@ services:
     environment:
       NODE_ENV: development
       PORT: '3001'
+      JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
       MONGODB_URI: mongodb://labmesh_request_user:${MONGO_REQUEST_PASSWORD:?Set the request Service password in .env}@mongodb:27017/labmesh_requests?authSource=labmesh_requests&replicaSet=rs0
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
       MONGODB_READINESS_TIMEOUT_MS: '2000'

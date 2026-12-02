@@ -1,6 +1,6 @@
 # LabMesh
 
-LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; Auth and Resource endpoints are implemented, while other business workflows remain planned.
+LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; Auth, Resource, and Request endpoints are implemented, while other business workflows remain planned.
 
 ## Architecture
 
@@ -133,6 +133,10 @@ npm.cmd run format:check
 
 ## Current status
 
+### Resource requests
+
+The Request Service exposes authenticated `POST /`, `GET /`, `GET /:id`, `PATCH /:id`, and `DELETE /:id` under `/api/v1/requests/`. New reservation or job requests start as `SUBMITTED`, with their owner taken from the Auth JWT. Users see and edit only their own requests; admins can list and review all requests. Owners can edit a submitted request or cancel a nonterminal request. Admins can change status, but rejection requires a reason. Scheduled, rejected, and cancelled requests cannot be modified; owners may delete submitted or cancelled requests, while admins may delete any request. Scheduling and job execution remain future work.
+
 ### Resource registry
 
 The Resource Service exposes authenticated `GET /` and `GET /:id` plus admin-only `POST /`, `PATCH /:id`, and `DELETE /:id` under the gateway prefix `/api/v1/resources/`. Resource records have a name, capabilities, an enabled or disabled admin status, and metadata. The service verifies Auth Service JWTs using the shared local `JWT_SECRET`; it stores resources only in `labmesh_resources`.
@@ -143,4 +147,4 @@ The Auth Service now exposes `POST /signup` (public accounts always receive `use
 
 **Implemented and verified:** the seven independent service shells and isolated MongoDB connections, authenticated replica set, NGINX routing and health checks, persistent Redis/Kafka/RabbitMQ foundations, and the stateless worker shell. The full Compose stack has 13 healthy long-running containers and three successful one-shot initializers.
 
-**Planned:** request CRUD, scheduling algorithms, job execution and retries, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.
+**Planned:** scheduling algorithms, job execution and retries, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.

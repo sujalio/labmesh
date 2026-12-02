@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format:check": "prettier --check \"**/*.{js,mjs,json,md,yml,yaml}\"",
     "format": "prettier --write \"**/*.{js,mjs,json,md,yml,yaml}\"",
-    "test": "npm run test --workspace=@labmesh/auth-service && npm run test --workspace=@labmesh/resource-service && node --test test/**/*.test.js",
+    "test": "npm run test --workspace=@labmesh/auth-service && npm run test --workspace=@labmesh/resource-service && npm run test --workspace=@labmesh/request-service && node --test test/**/*.test.js",
     "test:transactions": "node scripts/verify-transactions.mjs"
   },
   "devDependencies": {

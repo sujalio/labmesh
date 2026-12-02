@@ -1,0 +1,18 @@
+export const ROLES = Object.freeze({ USER: 'user', ADMIN: 'admin' });
+
+export const REQUEST_TYPES = Object.freeze({ RESERVATION: 'RESERVATION', JOB: 'JOB' });
+export const VALID_REQUEST_TYPES = Object.freeze(Object.values(REQUEST_TYPES));
+
+export const REQUEST_STATUSES = Object.freeze({
+  SUBMITTED: 'SUBMITTED',
+  PENDING_SCHEDULING: 'PENDING_SCHEDULING',
+  SCHEDULED: 'SCHEDULED',
+  REJECTED: 'REJECTED',
+  CANCELLED: 'CANCELLED',
+});
+export const VALID_REQUEST_STATUSES = Object.freeze(Object.values(REQUEST_STATUSES));
+export const TERMINAL_REQUEST_STATUSES = Object.freeze([
+  REQUEST_STATUSES.SCHEDULED,
+  REQUEST_STATUSES.REJECTED,
+  REQUEST_STATUSES.CANCELLED,
+]);
