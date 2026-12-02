@@ -1,6 +1,6 @@
 # LabMesh
 
-LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; Auth, Resource, and Request endpoints are implemented, while other business workflows remain planned.
+LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; Auth, Resource, Request, and Scheduler reservation endpoints are implemented, while other business workflows remain planned.
 
 ## Architecture
 
@@ -132,6 +132,10 @@ npm.cmd run format:check
 ```
 
 ## Current status
+
+### Scheduler reservations
+
+The Scheduler Service exposes `POST /reservations`, `GET /reservations`, `GET /reservations/:id`, `PATCH /reservations/:id`, and `DELETE /reservations/:id` under `/api/v1/scheduling/`. Admins create and manage reservations; users can list and read their own reservations and cancel a nonterminal one. Confirmed and active reservations block overlapping time slots for the same resource. Admins can activate a confirmed reservation, complete an active reservation, or cancel one; terminal reservations cannot be changed. This slice schedules explicit reservations without an automatic matching algorithm.
 
 ### Resource requests
 

@@ -13,6 +13,7 @@ const env = loadEnv();
 const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
+  jwtSecret: env.jwtSecret,
 });
 
 const server = app.listen(env.port, '0.0.0.0', () => {
