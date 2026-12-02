@@ -79,6 +79,8 @@ services:
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
       MONGODB_READINESS_TIMEOUT_MS: '2000'
       MONGODB_RETRY_INTERVAL_MS: '5000'
+      JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
+      JWT_EXPIRES_IN: '${JWT_EXPIRES_IN:-15m}'
     depends_on:
       mongodb:
         condition: service_healthy

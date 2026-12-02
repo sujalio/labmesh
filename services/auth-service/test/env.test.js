@@ -2,10 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEnv, sanitizeMongoUri } from '../src/config/env.js';
 
+const VALID_JWT_SECRET = 'x'.repeat(32);
+
 describe('Environment Configuration Validation (loadEnv)', () => {
   it('loads valid configuration with defaults', () => {
     const config = loadEnv({
       MONGODB_URI: 'mongodb://127.0.0.1:27017/test_db',
+      JWT_SECRET: VALID_JWT_SECRET,
     });
 
     assert.equal(config.nodeEnv, 'development');
@@ -14,6 +17,8 @@ describe('Environment Configuration Validation (loadEnv)', () => {
     assert.equal(config.mongodbConnectTimeoutMs, 5000);
     assert.equal(config.mongodbReadinessTimeoutMs, 2000);
     assert.equal(config.mongodbRetryIntervalMs, 5000);
+    assert.equal(config.jwtSecret, VALID_JWT_SECRET);
+    assert.equal(config.jwtExpiresIn, '15m');
   });
 
   it('parses custom valid values', () => {
@@ -24,6 +29,8 @@ describe('Environment Configuration Validation (loadEnv)', () => {
       MONGODB_CONNECT_TIMEOUT_MS: '10000',
       MONGODB_READINESS_TIMEOUT_MS: '3000',
       MONGODB_RETRY_INTERVAL_MS: '2500',
+      JWT_SECRET: VALID_JWT_SECRET,
+      JWT_EXPIRES_IN: '2h',
     });
 
     assert.equal(config.nodeEnv, 'production');
@@ -31,6 +38,7 @@ describe('Environment Configuration Validation (loadEnv)', () => {
     assert.equal(config.mongodbConnectTimeoutMs, 10000);
     assert.equal(config.mongodbReadinessTimeoutMs, 3000);
     assert.equal(config.mongodbRetryIntervalMs, 2500);
+    assert.equal(config.jwtExpiresIn, '2h');
   });
 
   it('fails when MONGODB_URI is missing or empty', () => {
@@ -79,6 +87,23 @@ describe('Environment Configuration Validation (loadEnv)', () => {
         }),
       /Invalid MONGODB_RETRY_INTERVAL_MS/
     );
+  });
+
+  it('requires a JWT secret of at least 32 trimmed characters', () => {
+    const base = { MONGODB_URI: 'mongodb://localhost:27017/test' };
+    assert.throws(() => loadEnv(base), /JWT_SECRET/);
+    assert.throws(() => loadEnv({ ...base, JWT_SECRET: 'x'.repeat(31) }), /JWT_SECRET/);
+    assert.equal(
+      loadEnv({ ...base, JWT_SECRET: `  ${VALID_JWT_SECRET}  ` }).jwtSecret,
+      VALID_JWT_SECRET
+    );
+  });
+
+  it('validates the optional JWT expiry duration', () => {
+    const base = { MONGODB_URI: 'mongodb://localhost:27017/test', JWT_SECRET: VALID_JWT_SECRET };
+    assert.equal(loadEnv(base).jwtExpiresIn, '15m');
+    assert.equal(loadEnv({ ...base, JWT_EXPIRES_IN: '7d' }).jwtExpiresIn, '7d');
+    assert.throws(() => loadEnv({ ...base, JWT_EXPIRES_IN: 'tomorrow' }), /JWT_EXPIRES_IN/);
   });
 });
 

@@ -133,6 +133,10 @@ npm.cmd run format:check
 
 ## Current status
 
+### Auth signup, login, and administration
+
+The Auth Service now exposes `POST /signup` (public accounts always receive `user`), `POST /login` (one endpoint for users and admins), authenticated `GET /me`, and admin-only `GET /admin/users` and `PATCH /admin/users/:id/role`. Through the gateway these appear under `/api/v1/auth/`. Passwords use scrypt hashes; short-lived HS256 access tokens use `JWT_SECRET` from ignored local `.env`. To bootstrap the first admin, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` only for a targeted run of `node services/auth-service/src/scripts/seed-admin.js`; the script is idempotent and never opens public admin signup. Redis, Kafka, and RabbitMQ client integrations remain future work.
+
 **Implemented and verified:** the seven independent service shells and isolated MongoDB connections, authenticated replica set, NGINX routing and health checks, persistent Redis/Kafka/RabbitMQ foundations, and the stateless worker shell. The full Compose stack has 13 healthy long-running containers and three successful one-shot initializers.
 
-**Planned:** signup/login/JWT and role-based access, request/resource CRUD, scheduling algorithms, job execution and retries, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.
+**Planned:** request/resource CRUD, scheduling algorithms, job execution and retries, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.

@@ -33,6 +33,8 @@ try {
 const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
+  jwtSecret: env.jwtSecret,
+  jwtExpiresIn: env.jwtExpiresIn,
 });
 
 const server = app.listen(env.port, () => {

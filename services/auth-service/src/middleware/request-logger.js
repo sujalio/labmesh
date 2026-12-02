@@ -8,6 +8,7 @@ import { logger } from '../utils/logger.js';
  */
 export const requestLogger = pinoHttp({
   logger,
+  redact: ['req.headers.authorization', 'req.headers.cookie'],
   autoLogging: {
     ignore: (req) => {
       // Avoid excessive log spam from high-frequency liveness probes in tests/monitoring if desired

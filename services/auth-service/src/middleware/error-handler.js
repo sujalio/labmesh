@@ -1,4 +1,5 @@
 import { logger } from '../utils/logger.js';
+import { AppError } from '../utils/app-error.js';
 
 /**
  * 404 Not Found handler for undefined routes.
@@ -26,7 +27,9 @@ export function notFoundHandler(req, res) {
  * @param {import('express').NextFunction} _next
  */
 export function errorHandler(err, req, res, _next) {
-  const statusCode = err.statusCode || 500;
+  const parseError = err.type === 'entity.parse.failed';
+  const tooLarge = err.type === 'entity.too.large';
+  const statusCode = parseError ? 400 : tooLarge ? 413 : err.statusCode || 500;
   const isServerFault = statusCode >= 500;
 
   logger.error(
@@ -36,23 +39,32 @@ export function errorHandler(err, req, res, _next) {
       method: req.method,
       statusCode,
       errName: err.name,
-      errMsg: err.message,
-      // Stack trace logged internally only
-      stack: isServerFault ? err.stack : undefined,
+      errCode: parseError ? 'INVALID_JSON' : tooLarge ? 'PAYLOAD_TOO_LARGE' : err.code,
     },
     'Handled HTTP error response'
   );
 
-  const clientMessage = isServerFault
-    ? 'An unexpected internal server error occurred'
-    : err.message || 'Request failed';
+  const clientMessage = parseError
+    ? 'Invalid JSON'
+    : tooLarge
+      ? 'Payload too large'
+      : isServerFault
+        ? 'An unexpected internal server error occurred'
+        : err.message || 'Request failed';
 
-  const errorCode = err.code || (isServerFault ? 'INTERNAL_SERVER_ERROR' : 'BAD_REQUEST');
+  const errorCode = parseError
+    ? 'INVALID_JSON'
+    : tooLarge
+      ? 'PAYLOAD_TOO_LARGE'
+      : isServerFault
+        ? 'INTERNAL_SERVER_ERROR'
+        : err.code || 'BAD_REQUEST';
 
   res.status(statusCode).json({
     error: {
       code: errorCode,
       message: clientMessage,
+      ...(err instanceof AppError && err.details && !isServerFault ? { details: err.details } : {}),
     },
   });
 }

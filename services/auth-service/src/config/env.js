@@ -46,6 +46,13 @@ export function loadEnv(envSource = process.env) {
     errors.push('Missing required environment variable: MONGODB_URI.');
   }
 
+  const jwtSecret = envSource.JWT_SECRET?.trim();
+  if (!jwtSecret || jwtSecret.length < 32)
+    errors.push('JWT_SECRET must be at least 32 characters.');
+  const jwtExpiresIn = envSource.JWT_EXPIRES_IN || '15m';
+  if (!/^\d+[smhd]$/.test(jwtExpiresIn))
+    errors.push('Invalid JWT_EXPIRES_IN. Use a duration such as 15m.');
+
   const rawConnectTimeout = envSource.MONGODB_CONNECT_TIMEOUT_MS || '5000';
   const mongodbConnectTimeoutMs = parseInt(rawConnectTimeout, 10);
   if (isNaN(mongodbConnectTimeoutMs) || mongodbConnectTimeoutMs <= 0) {
@@ -78,6 +85,8 @@ export function loadEnv(envSource = process.env) {
     nodeEnv,
     port,
     mongodbUri: mongodbUri.trim(),
+    jwtSecret,
+    jwtExpiresIn,
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

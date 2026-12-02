@@ -2,6 +2,9 @@ import express from 'express';
 import { requestLogger } from './middleware/request-logger.js';
 import { notFoundHandler, errorHandler } from './middleware/error-handler.js';
 import { createHealthRouter } from './routes/health.routes.js';
+import { createAuthRouter } from './routes/auth.routes.js';
+import { createUserRepository } from './repositories/user.repository.js';
+import { createAuthService } from './services/auth.service.js';
 
 /**
  * Express application factory.
@@ -18,7 +21,7 @@ export function createApp(options = {}) {
 
   // Basic security and parsing middleware
   app.disable('x-powered-by');
-  app.use(express.json());
+  app.use(express.json({ limit: '16kb' }));
 
   // Structured HTTP request logging
   if (options.enableLogging !== false) {
@@ -33,6 +36,17 @@ export function createApp(options = {}) {
       readinessTimeoutMs: options.readinessTimeoutMs,
     })
   );
+
+  if (options.authService || options.jwtSecret) {
+    const authService =
+      options.authService ||
+      createAuthService({
+        userRepository: options.userRepository || createUserRepository(),
+        jwtSecret: options.jwtSecret,
+        jwtExpiresIn: options.jwtExpiresIn || '15m',
+      });
+    app.use('/', createAuthRouter({ authService, jwtSecret: options.jwtSecret }));
+  }
 
   // Catch-all for undefined routes
   app.use(notFoundHandler);
