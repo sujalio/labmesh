@@ -53,3 +53,27 @@ export function validateRoleUpdateInput(body) {
     fail([{ field: 'role', message: 'Role must be user or admin' }]);
   return { role: body.role };
 }
+
+export function validateRefreshInput(body) {
+  if (
+    !plainObject(body) ||
+    typeof body.refreshToken !== 'string' ||
+    !body.refreshToken.trim() ||
+    body.refreshToken.length > 2048
+  )
+    fail([{ field: 'refreshToken', message: 'Refresh token required (max 2048 characters)' }]);
+  return { refreshToken: body.refreshToken };
+}
+
+export function validateLogoutInput(body) {
+  if (body === undefined || body === null) return {};
+  if (!plainObject(body)) fail([{ field: 'body', message: 'Object required' }]);
+  if (body.refreshToken === undefined) return {};
+  if (
+    typeof body.refreshToken !== 'string' ||
+    !body.refreshToken.trim() ||
+    body.refreshToken.length > 2048
+  )
+    fail([{ field: 'refreshToken', message: 'Invalid refresh token' }]);
+  return { refreshToken: body.refreshToken };
+}

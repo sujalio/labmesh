@@ -59,20 +59,65 @@ function setup() {
       return strip(record);
     },
   };
+  const refreshTokens = new Map(),
+    revoked = new Set(),
+    published = [];
+  const tokenRepository = {
+    async saveRefreshToken({ jti, userId }) {
+      refreshTokens.set(jti, String(userId));
+    },
+    async consumeRefreshToken(jti) {
+      const value = refreshTokens.get(jti) || null;
+      refreshTokens.delete(jti);
+      return value;
+    },
+    async deleteRefreshToken(jti) {
+      refreshTokens.delete(jti);
+    },
+    async revokeAccessToken({ jti }) {
+      revoked.add(jti);
+    },
+    async isAccessTokenRevoked(jti) {
+      return revoked.has(jti);
+    },
+  };
+  const eventPublisher = {
+    async publishUserCreated(user) {
+      published.push({ eventType: 'USER_CREATED', user });
+    },
+    async publishUserRoleUpdated(data) {
+      published.push({ eventType: 'USER_ROLE_UPDATED', ...data });
+    },
+  };
   const authService = createAuthService({
     userRepository: repository,
+    tokenRepository,
+    eventPublisher,
     jwtSecret: secret,
     jwtExpiresIn: '15m',
+    jwtRefreshSecret: 'r'.repeat(32),
+    jwtRefreshExpiresIn: '7d',
   });
-  const app = createApp({ authService, jwtSecret: secret, enableLogging: false });
+  const app = createApp({ authService, jwtSecret: secret, tokenRepository, enableLogging: false });
   const seed = async (email, role) =>
     repository.create({ email, passwordHash: await hashPassword(password), role });
   const token = (user) =>
     signAccessToken(
       { userId: user.id, email: user.email, role: user.role },
       { secret, expiresIn: '15m' }
-    );
-  return { app, repository, records, seed, token };
+    ).token;
+  return {
+    app,
+    repository,
+    records,
+    seed,
+    token,
+    tokenRepository,
+    eventPublisher,
+    refreshTokens,
+    revoked,
+    published,
+  };
 }
 
 describe('Auth password and JWT utilities', () => {
@@ -91,11 +136,13 @@ describe('Auth password and JWT utilities', () => {
     const token = signAccessToken(
       { userId: '123', email: 'a@example.com', role: 'admin' },
       { secret, expiresIn: '15m' }
-    );
+    ).token;
     assert.deepEqual(verifyAccessToken(token, { secret }), {
       userId: '123',
       email: 'a@example.com',
       role: 'admin',
+      jti: verifyAccessToken(token, { secret }).jti,
+      exp: verifyAccessToken(token, { secret }).exp,
     });
     assert.throws(() => verifyAccessToken(`${token}x`, { secret }), { code: 'INVALID_TOKEN' });
     assert.throws(() => verifyAccessToken(token, { secret: 'z'.repeat(32) }), {
@@ -113,7 +160,7 @@ describe('Auth password and JWT utilities', () => {
 
 describe('Auth HTTP API', () => {
   it('forces user role on signup and normalizes email without leaking a hash', async () => {
-    const { app } = setup();
+    const { app, refreshTokens, published } = setup();
     const res = await request(app)
       .post('/signup')
       .send({ email: '  USER@Example.com ', password, role: 'admin' });
@@ -123,6 +170,13 @@ describe('Auth HTTP API', () => {
     assert.equal(res.body.data.user.passwordHash, undefined);
     assert.equal(res.body.data.tokenType, 'Bearer');
     assert.ok(res.body.data.accessToken);
+    assert.ok(res.body.data.refreshToken);
+    assert.equal(res.body.data.refreshExpiresIn, '7d');
+    assert.equal(refreshTokens.size, 1);
+    assert.equal(published[0].eventType, 'USER_CREATED');
+    assert.equal(published[0].user.email, 'user@example.com');
+    assert.equal(JSON.stringify(published).includes(res.body.data.accessToken), false);
+    assert.equal(JSON.stringify(published).includes(res.body.data.refreshToken), false);
   });
 
   it('returns duplicate email 409, including a duplicate-key race', async () => {
@@ -137,6 +191,19 @@ describe('Auth HTTP API', () => {
     const raced = await request(app).post('/signup').send(body);
     assert.equal(raced.status, 409);
     assert.equal(raced.body.error.code, 'EMAIL_ALREADY_EXISTS');
+  });
+
+  it('completes signup when the event publisher fails', async () => {
+    const { app, eventPublisher } = setup();
+    eventPublisher.publishUserCreated = async () => {
+      throw new Error('broker unavailable');
+    };
+    const result = await request(app)
+      .post('/signup')
+      .send({ email: 'publisher-down@example.com', password });
+    assert.equal(result.status, 201);
+    assert.ok(result.body.data.accessToken);
+    assert.ok(result.body.data.refreshToken);
   });
 
   it('rejects bad signup input and malformed or oversized JSON safely', async () => {
@@ -158,7 +225,7 @@ describe('Auth HTTP API', () => {
   });
 
   it('uses one login endpoint for user and admin, with normalized email and generic failures', async () => {
-    const { app, seed } = setup();
+    const { app, seed, refreshTokens } = setup();
     await seed('user@example.com', 'user');
     await seed('admin@example.com', 'admin');
     for (const role of ['user', 'admin']) {
@@ -169,7 +236,10 @@ describe('Auth HTTP API', () => {
       assert.equal(res.body.data.user.role, role);
       assert.equal(res.body.data.user.passwordHash, undefined);
       assert.ok(res.body.data.accessToken);
+      assert.ok(res.body.data.refreshToken);
+      assert.equal(res.body.data.refreshExpiresIn, '7d');
     }
+    assert.equal(refreshTokens.size, 2);
     for (const email of ['user@example.com', 'missing@example.com']) {
       const res = await request(app).post('/login').send({ email, password: 'Wrong123' });
       assert.equal(res.status, 401);
@@ -183,10 +253,11 @@ describe('Auth HTTP API', () => {
     const user = await seed('user@example.com', 'user');
     assert.equal((await request(app).get('/me')).status, 401);
     assert.equal((await request(app).get('/me').set('Authorization', 'Bad token')).status, 401);
-    const expired = jwt.sign({ email: user.email, role: user.role }, secret, {
+    const expired = jwt.sign({ email: user.email, role: user.role, type: 'access' }, secret, {
       algorithm: 'HS256',
       issuer: 'labmesh-auth',
       subject: user.id,
+      jwtid: 'expired-jti',
       expiresIn: -1,
     });
     assert.equal(
@@ -209,8 +280,105 @@ describe('Auth HTTP API', () => {
     assert.equal(deleted.body.error.code, 'USER_NOT_FOUND');
   });
 
+  it('rotates refresh tokens once and rejects replay', async () => {
+    const { app, repository, refreshTokens, published, token } = setup();
+    const signup = await request(app)
+      .post('/signup')
+      .send({ email: 'rotate@example.com', password });
+    const oldRefreshToken = signup.body.data.refreshToken;
+    await repository.updateRole(signup.body.data.user.id, 'admin');
+    assert.equal(refreshTokens.size, 1);
+
+    const rotated = await request(app).post('/refresh').send({ refreshToken: oldRefreshToken });
+    assert.equal(rotated.status, 200);
+    assert.ok(rotated.body.data.accessToken);
+    assert.ok(rotated.body.data.refreshToken);
+    assert.notEqual(rotated.body.data.refreshToken, oldRefreshToken);
+    assert.equal(rotated.body.data.user.role, 'admin');
+    assert.equal(refreshTokens.size, 1);
+
+    const replay = await request(app).post('/refresh').send({ refreshToken: oldRefreshToken });
+    assert.equal(replay.status, 401);
+    assert.equal(replay.body.error.code, 'INVALID_REFRESH_TOKEN');
+    const accessAsRefresh = await request(app)
+      .post('/refresh')
+      .send({ refreshToken: token(rotated.body.data.user) });
+    assert.equal(accessAsRefresh.status, 401);
+    assert.equal(accessAsRefresh.body.error.code, 'INVALID_REFRESH_TOKEN');
+    assert.equal(published.filter((event) => event.eventType === 'USER_CREATED').length, 1);
+  });
+
+  it('rejects refresh tokens as bearer access tokens and revokes access on logout', async () => {
+    const { app, revoked, refreshTokens } = setup();
+    const signup = await request(app)
+      .post('/signup')
+      .send({ email: 'logout@example.com', password });
+    const refreshToken = signup.body.data.refreshToken;
+    assert.equal(
+      (await request(app).get('/me').set('Authorization', `Bearer ${refreshToken}`)).status,
+      401
+    );
+
+    const logout = await request(app)
+      .post('/logout')
+      .set('Authorization', `Bearer ${signup.body.data.accessToken}`)
+      .send({ refreshToken });
+    assert.equal(logout.status, 200);
+    assert.equal(logout.body.data.loggedOut, true);
+    assert.equal(refreshTokens.size, 0);
+    const afterLogout = await request(app)
+      .get('/me')
+      .set('Authorization', `Bearer ${signup.body.data.accessToken}`);
+    assert.equal(afterLogout.status, 401);
+    assert.equal(afterLogout.body.error.code, 'TOKEN_REVOKED');
+
+    assert.equal(revoked.size, 1);
+  });
+
+  it('returns 503 when Redis session or revocation operations fail', async () => {
+    const { app, tokenRepository, seed, token } = setup();
+    const user = await seed('redis-down@example.com', 'user');
+    const signup = await request(app)
+      .post('/signup')
+      .send({ email: 'refresh-down@example.com', password });
+    tokenRepository.isAccessTokenRevoked = async () => {
+      throw Object.assign(new Error('offline'), {
+        code: 'AUTH_STORE_UNAVAILABLE',
+        statusCode: 503,
+      });
+    };
+    const denied = await request(app)
+      .get('/me')
+      .set('Authorization', `Bearer ${token(user)}`);
+    assert.equal(denied.status, 503);
+
+    tokenRepository.consumeRefreshToken = async () => {
+      throw Object.assign(new Error('offline'), {
+        code: 'AUTH_STORE_UNAVAILABLE',
+        statusCode: 503,
+      });
+    };
+    const failedRefresh = await request(app)
+      .post('/refresh')
+      .send({ refreshToken: signup.body.data.refreshToken });
+    assert.equal(failedRefresh.status, 503);
+
+    tokenRepository.isAccessTokenRevoked = async () => false;
+    tokenRepository.revokeAccessToken = async () => {
+      throw Object.assign(new Error('offline'), {
+        code: 'AUTH_STORE_UNAVAILABLE',
+        statusCode: 503,
+      });
+    };
+    const failedLogout = await request(app)
+      .post('/logout')
+      .set('Authorization', `Bearer ${token(user)}`)
+      .send({});
+    assert.equal(failedLogout.status, 503);
+  });
+
   it('enforces admin role, lists safe users, and manages roles without self-demotion', async () => {
-    const { app, seed, token } = setup();
+    const { app, seed, token, published } = setup();
     const user = await seed('user@example.com', 'user');
     const admin = await seed('admin@example.com', 'admin');
     const path = `/admin/users/${user.id}/role`;
@@ -247,6 +415,7 @@ describe('Auth HTTP API', () => {
       assert.equal(changed.status, 200);
       assert.equal(changed.body.data.user.role, role);
     }
+    assert.equal(published.filter((event) => event.eventType === 'USER_ROLE_UPDATED').length, 2);
     const self = await request(app)
       .patch(`/admin/users/${admin.id}/role`)
       .set('Authorization', `Bearer ${token(admin)}`)

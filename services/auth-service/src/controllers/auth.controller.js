@@ -8,6 +8,14 @@ export function createAuthController(authService) {
     login: asyncRoute(async (req, res) =>
       res.status(200).json({ status: 'ok', data: await authService.login(req.body) })
     ),
+    refresh: asyncRoute(async (req, res) =>
+      res.status(200).json({ status: 'ok', data: await authService.refresh(req.body) })
+    ),
+    logout: asyncRoute(async (req, res) =>
+      res
+        .status(200)
+        .json({ status: 'ok', data: await authService.logout({ auth: req.auth, body: req.body }) })
+    ),
     me: asyncRoute(async (req, res) =>
       res
         .status(200)

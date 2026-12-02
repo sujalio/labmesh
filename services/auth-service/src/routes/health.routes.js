@@ -13,7 +13,10 @@ export function createHealthRouter(options = {}) {
   const router = Router();
 
   router.get('/live', getLiveness);
-  router.get('/ready', createReadinessController(options.dbChecker, options.readinessTimeoutMs));
+  router.get(
+    '/ready',
+    createReadinessController(options.dbChecker, options.readinessTimeoutMs, options.redisChecker)
+  );
 
   return router;
 }

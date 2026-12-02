@@ -52,6 +52,20 @@ export function loadEnv(envSource = process.env) {
   const jwtExpiresIn = envSource.JWT_EXPIRES_IN || '15m';
   if (!/^\d+[smhd]$/.test(jwtExpiresIn))
     errors.push('Invalid JWT_EXPIRES_IN. Use a duration such as 15m.');
+  const jwtRefreshSecret = envSource.JWT_REFRESH_SECRET?.trim();
+  if (!jwtRefreshSecret || jwtRefreshSecret.length < 32 || jwtRefreshSecret === jwtSecret)
+    errors.push('JWT_REFRESH_SECRET must be at least 32 characters and differ from JWT_SECRET.');
+  const jwtRefreshExpiresIn = envSource.JWT_REFRESH_EXPIRES_IN || '7d';
+  if (!/^\d+[smhd]$/.test(jwtRefreshExpiresIn)) errors.push('Invalid JWT_REFRESH_EXPIRES_IN.');
+  const redisUrl = envSource.REDIS_URL?.trim();
+  if (!redisUrl || !/^rediss?:\/\//.test(redisUrl))
+    errors.push('REDIS_URL must use redis:// or rediss://.');
+  const kafkaBrokers = (envSource.KAFKA_BROKERS || '').split(',').map((x) => x.trim());
+  if (
+    !envSource.KAFKA_BROKERS ||
+    kafkaBrokers.some((x) => !/^\[[0-9a-fA-F:]+\]:\d+$/.test(x) && !/^[^\s:,]+:\d+$/.test(x))
+  )
+    errors.push('KAFKA_BROKERS must be a comma-separated host:port list.');
 
   const rawConnectTimeout = envSource.MONGODB_CONNECT_TIMEOUT_MS || '5000';
   const mongodbConnectTimeoutMs = parseInt(rawConnectTimeout, 10);
@@ -87,6 +101,12 @@ export function loadEnv(envSource = process.env) {
     mongodbUri: mongodbUri.trim(),
     jwtSecret,
     jwtExpiresIn,
+    jwtRefreshSecret,
+    jwtRefreshExpiresIn,
+    redisUrl,
+    kafkaBrokers,
+    kafkaClientId: envSource.KAFKA_CLIENT_ID || 'auth-service',
+    kafkaUserEventsTopic: envSource.KAFKA_USER_EVENTS_TOPIC || 'user-events',
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

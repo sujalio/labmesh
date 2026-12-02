@@ -1,8 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadEnv, sanitizeMongoUri } from '../src/config/env.js';
+import { loadEnv as rawLoadEnv, sanitizeMongoUri } from '../src/config/env.js';
 
 const VALID_JWT_SECRET = 'x'.repeat(32);
+const loadEnv = (source = {}) =>
+  rawLoadEnv({
+    JWT_SECRET: VALID_JWT_SECRET,
+    JWT_REFRESH_SECRET: 'r'.repeat(32),
+    REDIS_URL: 'redis://localhost:6379',
+    KAFKA_BROKERS: 'localhost:9092',
+    ...source,
+  });
 
 describe('Environment Configuration Validation (loadEnv)', () => {
   it('loads valid configuration with defaults', () => {
@@ -91,8 +99,14 @@ describe('Environment Configuration Validation (loadEnv)', () => {
 
   it('requires a JWT secret of at least 32 trimmed characters', () => {
     const base = { MONGODB_URI: 'mongodb://localhost:27017/test' };
-    assert.throws(() => loadEnv(base), /JWT_SECRET/);
-    assert.throws(() => loadEnv({ ...base, JWT_SECRET: 'x'.repeat(31) }), /JWT_SECRET/);
+    const required = {
+      ...base,
+      JWT_REFRESH_SECRET: 'r'.repeat(32),
+      REDIS_URL: 'redis://localhost',
+      KAFKA_BROKERS: 'localhost:9092',
+    };
+    assert.throws(() => rawLoadEnv(required), /JWT_SECRET/);
+    assert.throws(() => rawLoadEnv({ ...required, JWT_SECRET: 'x'.repeat(31) }), /JWT_SECRET/);
     assert.equal(
       loadEnv({ ...base, JWT_SECRET: `  ${VALID_JWT_SECRET}  ` }).jwtSecret,
       VALID_JWT_SECRET
@@ -104,6 +118,31 @@ describe('Environment Configuration Validation (loadEnv)', () => {
     assert.equal(loadEnv(base).jwtExpiresIn, '15m');
     assert.equal(loadEnv({ ...base, JWT_EXPIRES_IN: '7d' }).jwtExpiresIn, '7d');
     assert.throws(() => loadEnv({ ...base, JWT_EXPIRES_IN: 'tomorrow' }), /JWT_EXPIRES_IN/);
+  });
+
+  it('validates refresh secrets, Redis URL, and Kafka brokers/defaults', () => {
+    const base = {
+      MONGODB_URI: 'mongodb://localhost/test',
+      JWT_SECRET: VALID_JWT_SECRET,
+      JWT_REFRESH_SECRET: 'r'.repeat(32),
+      REDIS_URL: 'rediss://localhost:6379',
+      KAFKA_BROKERS: 'kafka:9092,localhost:9093',
+    };
+    const config = loadEnv(base);
+    assert.equal(config.jwtRefreshExpiresIn, '7d');
+    assert.deepEqual(config.kafkaBrokers, ['kafka:9092', 'localhost:9093']);
+    assert.equal(config.kafkaClientId, 'auth-service');
+    assert.equal(config.kafkaUserEventsTopic, 'user-events');
+    for (const patch of [
+      { JWT_REFRESH_SECRET: undefined },
+      { JWT_REFRESH_SECRET: 'short' },
+      { JWT_REFRESH_SECRET: VALID_JWT_SECRET },
+      { JWT_REFRESH_EXPIRES_IN: 'forever' },
+      { REDIS_URL: 'http://bad' },
+      { KAFKA_BROKERS: 'kafka:bad' },
+      { KAFKA_BROKERS: 'kafka:9092,' },
+    ])
+      assert.throws(() => loadEnv({ ...base, ...patch }));
   });
 });
 

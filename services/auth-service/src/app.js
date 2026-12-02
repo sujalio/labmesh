@@ -34,6 +34,7 @@ export function createApp(options = {}) {
     createHealthRouter({
       dbChecker: options.dbChecker,
       readinessTimeoutMs: options.readinessTimeoutMs,
+      redisChecker: options.redisChecker,
     })
   );
 
@@ -44,8 +45,19 @@ export function createApp(options = {}) {
         userRepository: options.userRepository || createUserRepository(),
         jwtSecret: options.jwtSecret,
         jwtExpiresIn: options.jwtExpiresIn || '15m',
+        jwtRefreshSecret: options.jwtRefreshSecret,
+        jwtRefreshExpiresIn: options.jwtRefreshExpiresIn || '7d',
+        tokenRepository: options.tokenRepository,
+        eventPublisher: options.eventPublisher,
       });
-    app.use('/', createAuthRouter({ authService, jwtSecret: options.jwtSecret }));
+    app.use(
+      '/',
+      createAuthRouter({
+        authService,
+        jwtSecret: options.jwtSecret,
+        tokenRepository: options.tokenRepository,
+      })
+    );
   }
 
   // Catch-all for undefined routes

@@ -81,10 +81,22 @@ services:
       MONGODB_RETRY_INTERVAL_MS: '5000'
       JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
       JWT_EXPIRES_IN: '${JWT_EXPIRES_IN:-15m}'
+      JWT_REFRESH_SECRET: '${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env (min 32 chars)}'
+      JWT_REFRESH_EXPIRES_IN: '${JWT_REFRESH_EXPIRES_IN:-7d}'
+      REDIS_URL: 'redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379'
+      KAFKA_BROKERS: 'kafka:9092'
+      KAFKA_CLIENT_ID: 'auth-service'
+      KAFKA_USER_EVENTS_TOPIC: 'user-events'
     depends_on:
       mongodb:
         condition: service_healthy
       mongodb-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:

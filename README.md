@@ -151,7 +151,7 @@ The Resource Service exposes authenticated `GET /` and `GET /:id` plus admin-onl
 
 ### Auth signup, login, and administration
 
-The Auth Service now exposes `POST /signup` (public accounts always receive `user`), `POST /login` (one endpoint for users and admins), authenticated `GET /me`, and admin-only `GET /admin/users` and `PATCH /admin/users/:id/role`. Through the gateway these appear under `/api/v1/auth/`. Passwords use scrypt hashes; short-lived HS256 access tokens use `JWT_SECRET` from ignored local `.env`. To bootstrap the first admin, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` only for a targeted run of `node services/auth-service/src/scripts/seed-admin.js`; the script is idempotent and never opens public admin signup. Redis, Kafka, and RabbitMQ client integrations remain future work.
+The Auth Service exposes signup/login, authenticated `/me`, admin user management, refresh-token rotation, and logout under `/api/v1/auth/`. Passwords use scrypt; HS256 access and refresh tokens use separate secrets. Redis stores refresh-token markers and access-token revocations; Kafka publishes best-effort `USER_CREATED` and `USER_ROLE_UPDATED` events to `user-events`. To bootstrap the first admin, set seed variables only for a targeted run of the idempotent seed script.
 
 **Implemented and verified:** the seven independent service shells and isolated MongoDB connections, authenticated replica set, NGINX routing and health checks, persistent Redis/Kafka/RabbitMQ foundations, and the stateless worker shell. The full Compose stack has 13 healthy long-running containers and three successful one-shot initializers.
 

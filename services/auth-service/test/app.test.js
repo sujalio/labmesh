@@ -60,6 +60,20 @@ describe('Auth Service Shell HTTP API Tests', () => {
     assert.equal(res.body.uri, undefined);
   });
 
+  it('includes Redis readiness and returns 503 when Redis is unavailable', async () => {
+    const app = createApp({
+      enableLogging: false,
+      dbChecker: async () => ({ ready: true }),
+      redisChecker: async () => ({ ready: false }),
+    });
+
+    const res = await request(app).get('/health/ready');
+
+    assert.equal(res.status, 503);
+    assert.equal(res.body.database, 'connected');
+    assert.equal(res.body.redis, 'disconnected');
+  });
+
   it('Unknown route returns consistent HTTP 404 JSON error response', async () => {
     const app = createApp({ enableLogging: false });
 

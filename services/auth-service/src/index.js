@@ -9,6 +9,10 @@ import {
 } from './db/connection.js';
 import { createApp } from './app.js';
 import './models/user.model.js';
+import { createRedisClient } from './infra/redis.client.js';
+import { createTokenRepository } from './repositories/token.repository.js';
+import { createKafkaProducer } from './infra/kafka.producer.js';
+import { createUserEventsPublisher } from './events/user-events.publisher.js';
 
 // Automatically load local .env file if running on host development machine
 if (fs.existsSync('.env')) {
@@ -30,12 +34,36 @@ try {
   process.exit(1);
 }
 
+const redisClient = createRedisClient(env.redisUrl);
+const tokenRepository = createTokenRepository(redisClient);
+const kafkaClient = createKafkaProducer({ brokers: env.kafkaBrokers, clientId: env.kafkaClientId });
+const eventPublisher = createUserEventsPublisher({
+  producer: kafkaClient.producer,
+  topic: env.kafkaUserEventsTopic,
+  logger,
+});
 const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
   jwtSecret: env.jwtSecret,
   jwtExpiresIn: env.jwtExpiresIn,
+  jwtRefreshSecret: env.jwtRefreshSecret,
+  jwtRefreshExpiresIn: env.jwtRefreshExpiresIn,
+  tokenRepository,
+  eventPublisher,
+  redisChecker: redisClient.checkRedisReadiness,
 });
+
+redisClient
+  .connectRedis()
+  .catch((error) =>
+    logger.warn({ event: 'redis_connect_failed', errName: error.name }, 'Redis connection deferred')
+  );
+kafkaClient
+  .connect()
+  .catch((error) =>
+    logger.warn({ event: 'kafka_connect_failed', errName: error.name }, 'Kafka connection deferred')
+  );
 
 const server = app.listen(env.port, () => {
   logger.info(
@@ -92,6 +120,8 @@ async function handleShutdown(signal) {
 
     try {
       await disconnectDb();
+      await kafkaClient.disconnect().catch(() => {});
+      await redisClient.disconnectRedis().catch(() => {});
       logger.info({ event: 'shutdown_complete' }, 'Graceful shutdown completed successfully.');
       process.exit(0);
     } catch (err) {
