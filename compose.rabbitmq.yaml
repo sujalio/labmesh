@@ -1,0 +1,42 @@
+# Phase 7 RabbitMQ foundation overlay.
+# Start with the authenticated LabMesh stack:
+#   docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml -f compose.rabbitmq.yaml up -d
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.0.9-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: '${RABBITMQ_USER:?RABBITMQ_USER must be set}'
+      RABBITMQ_DEFAULT_PASS: '${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}'
+      RABBITMQ_DEFAULT_VHOST: '/'
+    ports:
+      - '127.0.0.1:${RABBITMQ_HOST_PORT:-5672}:5672'
+      - '127.0.0.1:${RABBITMQ_MGMT_HOST_PORT:-15672}:15672'
+    volumes:
+      - ./infra/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD-SHELL', 'rabbitmq-diagnostics -q check_port_connectivity']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  rabbitmq-init:
+    image: rabbitmq:4.0.9-management-alpine
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_USER: '${RABBITMQ_USER:?RABBITMQ_USER must be set}'
+      RABBITMQ_PASSWORD: '${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}'
+    volumes:
+      - ./infra/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./infra/rabbitmq/init-topology.sh:/scripts/init-topology.sh:ro
+    command: ['sh', '/scripts/init-topology.sh']
+    restart: 'no'
+
+volumes:
+  rabbitmq_data:

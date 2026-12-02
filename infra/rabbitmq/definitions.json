@@ -1,0 +1,99 @@
+{
+  "exchanges": [
+    {
+      "name": "labmesh.jobs.direct",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "labmesh.jobs.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "execute-job-queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "type": "classic",
+      "arguments": {
+        "x-dead-letter-exchange": "labmesh.jobs.dlx",
+        "x-dead-letter-routing-key": "job.dead"
+      }
+    },
+    {
+      "name": "retry-job-queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "type": "classic",
+      "arguments": {
+        "x-dead-letter-exchange": "labmesh.jobs.dlx",
+        "x-dead-letter-routing-key": "job.dead"
+      }
+    },
+    {
+      "name": "cancel-job-queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "type": "classic",
+      "arguments": {
+        "x-dead-letter-exchange": "labmesh.jobs.dlx",
+        "x-dead-letter-routing-key": "job.dead"
+      }
+    },
+    {
+      "name": "dead-letter-queue",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "type": "classic",
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "labmesh.jobs.direct",
+      "vhost": "/",
+      "destination": "execute-job-queue",
+      "destination_type": "queue",
+      "routing_key": "job.execute",
+      "arguments": {}
+    },
+    {
+      "source": "labmesh.jobs.direct",
+      "vhost": "/",
+      "destination": "retry-job-queue",
+      "destination_type": "queue",
+      "routing_key": "job.retry",
+      "arguments": {}
+    },
+    {
+      "source": "labmesh.jobs.direct",
+      "vhost": "/",
+      "destination": "cancel-job-queue",
+      "destination_type": "queue",
+      "routing_key": "job.cancel",
+      "arguments": {}
+    },
+    {
+      "source": "labmesh.jobs.dlx",
+      "vhost": "/",
+      "destination": "dead-letter-queue",
+      "destination_type": "queue",
+      "routing_key": "job.dead",
+      "arguments": {}
+    }
+  ]
+}

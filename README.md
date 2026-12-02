@@ -4,9 +4,9 @@ LabMesh is a distributed resource orchestration and job scheduling platform desi
 
 ---
 
-## Current Status: Phase 6 Kafka Foundation (live verified)
+## Current Status: Phase 7 RabbitMQ Foundation (Verified PASS)
 
-This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, the live-verified Phase 4 NGINX API Gateway, the Phase 5 Redis infrastructure foundation, and the Phase 6 Kafka infrastructure foundation. Redis and Kafka are not yet used by application services or workers. RabbitMQ and full seven-service Compose integration belong to later phases. Always include `compose.auth.yaml` when starting this authenticated stack.
+This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, the live-verified Phase 4 NGINX API Gateway, and the Phase 5 Redis, Phase 6 Kafka, and Phase 7 RabbitMQ infrastructure foundations. Redis, Kafka, and RabbitMQ are not yet used by application services or workers. Full seven-service Compose integration belongs to Phase 8. Always include `compose.auth.yaml` when starting this authenticated stack.
 
 ### What is Implemented in Phase 1
 
@@ -58,6 +58,12 @@ In Phase 2, those service readiness endpoints only confirmed the process shell w
 - **No Application Integration:** No producer, consumer, event schema, or event-processing logic is implemented. The planned topic roles and safe verification commands are documented in [infra/kafka/README.md](infra/kafka/README.md).
 - **Verification Status:** The broker is healthy, the KRaft quorum has leader 1, and `kafka-init` created exactly four three-partition topics with replication factor one. See [phase-6-report.md](docs/phase-reports/phase-6-report.md) for all live checks.
 
+### What Is Implemented in Phase 7
+
+- **RabbitMQ Foundation:** Pinned `rabbitmq:4.0.9-management-alpine` broker, non-guest local credentials, persistent `rabbitmq_data` volume, stable `rabbit@rabbitmq` node name, health check, and loopback-only AMQP and Management host ports.
+- **Topology:** An idempotent initializer imports two durable direct exchanges, four durable classic queues, four bindings, and dead-letter routing. No producers, consumers, retry handlers, or job execution logic exist. See [infra/rabbitmq/README.md](infra/rabbitmq/README.md).
+- **Verification:** Live broker, topology, user isolation, persistence, internal reachability, and non-regression checks are recorded in [phase-7-report.md](docs/phase-reports/phase-7-report.md). This Windows host denies the default `5672` and `15672` binds, so ignored local `.env` maps to loopback `5673` and `15673`; container ports remain `5672` and `15672`.
+
 ### Not Implemented Yet
 
 - **No Business Logic:** No user registration, credential storage, password hashing, token generation (JWT), or role-based access control.
@@ -90,7 +96,7 @@ Copy the environment template to create your local `.env` file (which is ignored
 Copy-Item .env.example .env
 ```
 
-Set a unique admin password, seven unique service passwords, and a unique `REDIS_PASSWORD` in `.env` before starting the authenticated stack. Replace the example Auth Service URI password for host execution, and prepare the MongoDB keyfile as described in `docs/phase-3/mongodb-ownership-and-migration.md`. If you have an existing `.env` and volume, keep them; do not overwrite either one with the examples.
+Set a unique admin password, seven unique service passwords, and unique Redis and RabbitMQ passwords in `.env` before starting the authenticated stack. Use a non-guest RabbitMQ username. Replace the example Auth Service URI password for host execution, and prepare the MongoDB keyfile as described in `docs/phase-3/mongodb-ownership-and-migration.md`. If you have an existing `.env` and volume, keep them; do not overwrite either one with the examples.
 
 > [!NOTE]
 > If host port `27017` is already in use by a local MongoDB instance on your machine, edit `.env` and set `MONGO_HOST_PORT=27018`. Inside the Docker network, service-to-service communication always uses `mongodb:27017`.
