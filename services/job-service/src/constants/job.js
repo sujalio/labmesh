@@ -1,0 +1,17 @@
+export const ROLES = Object.freeze({ USER: 'user', ADMIN: 'admin' });
+export const JOB_STATUSES = Object.freeze({
+  SUBMITTED: 'SUBMITTED',
+  QUEUED: 'QUEUED',
+  RUNNING: 'RUNNING',
+  CANCELLING: 'CANCELLING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+  UNCERTAIN: 'UNCERTAIN',
+});
+export const VALID_JOB_STATUSES = Object.freeze(Object.values(JOB_STATUSES));
+export const TERMINAL_JOB_STATUSES = Object.freeze([
+  JOB_STATUSES.COMPLETED,
+  JOB_STATUSES.CANCELLED,
+]);
+export const RETRYABLE_JOB_STATUSES = Object.freeze([JOB_STATUSES.FAILED, JOB_STATUSES.UNCERTAIN]);

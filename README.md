@@ -1,6 +1,6 @@
 # LabMesh
 
-LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; Auth, Resource, Request, and Scheduler reservation endpoints are implemented, while other business workflows remain planned.
+LabMesh is a distributed, resource-agnostic foundation for orchestrating shared resources and scheduling jobs. It can represent GPUs, 3D printers, IoT kits, servers, workstations, Raspberry Pi boards, robotics, and lab equipment. The architecture and infrastructure are verified; Auth, Resource, Request, Scheduler reservation, and Job lifecycle endpoints are implemented, while other business workflows remain planned.
 
 ## Architecture
 
@@ -133,6 +133,10 @@ npm.cmd run format:check
 
 ## Current status
 
+### Jobs and execution worker
+
+The Job Service exposes authenticated `POST /jobs`, `GET /jobs`, `GET /jobs/:id`, `PATCH /jobs/:id`, and `DELETE /jobs/:id` under `/api/v1/jobs/`. Users submit jobs and see their own records; admins manage lifecycle transitions and retries. Running increments the attempt count and sets an attempt ID. Failed or uncertain jobs can be requeued only when marked `retrySafe`. The internal Execution Worker exposes `POST /run` on port `3100` for bounded task simulation, returning `SUCCEEDED` or `FAILED`. Automatic queue delivery and broker integration remain future work.
+
 ### Scheduler reservations
 
 The Scheduler Service exposes `POST /reservations`, `GET /reservations`, `GET /reservations/:id`, `PATCH /reservations/:id`, and `DELETE /reservations/:id` under `/api/v1/scheduling/`. Admins create and manage reservations; users can list and read their own reservations and cancel a nonterminal one. Confirmed and active reservations block overlapping time slots for the same resource. Admins can activate a confirmed reservation, complete an active reservation, or cancel one; terminal reservations cannot be changed. This slice schedules explicit reservations without an automatic matching algorithm.
@@ -151,4 +155,4 @@ The Auth Service now exposes `POST /signup` (public accounts always receive `use
 
 **Implemented and verified:** the seven independent service shells and isolated MongoDB connections, authenticated replica set, NGINX routing and health checks, persistent Redis/Kafka/RabbitMQ foundations, and the stateless worker shell. The full Compose stack has 13 healthy long-running containers and three successful one-shot initializers.
 
-**Planned:** scheduling algorithms, job execution and retries, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.
+**Planned:** scheduling algorithms, automatic job dispatch and retry execution, broker client code, worker heartbeats/recovery, frontend, and AI. Health endpoints and foundational models do not imply those business workflows are implemented.

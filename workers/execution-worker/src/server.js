@@ -15,7 +15,9 @@ function shutdown() {
       console.error('HTTP server shutdown failed:', error.message);
       process.exitCode = 1;
     }
+    process.exit(process.exitCode || 0);
   });
+  setTimeout(() => process.exit(1), 10000).unref();
 }
 
 process.once('SIGINT', shutdown);

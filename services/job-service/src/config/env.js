@@ -33,6 +33,9 @@ export function loadEnv(envSource = process.env) {
   if (!mongodbUri || typeof mongodbUri !== 'string' || mongodbUri.trim() === '') {
     errors.push('Missing required environment variable: MONGODB_URI.');
   }
+  const jwtSecret = typeof envSource.JWT_SECRET === 'string' ? envSource.JWT_SECRET.trim() : '';
+  if (jwtSecret.length < 32)
+    errors.push('Missing or invalid JWT_SECRET. Must be at least 32 characters.');
 
   const mongodbConnectTimeoutMs = parseStrictPositiveInt(
     envSource.MONGODB_CONNECT_TIMEOUT_MS || '5000',
@@ -58,6 +61,7 @@ export function loadEnv(envSource = process.env) {
     nodeEnv,
     port,
     mongodbUri: mongodbUri.trim(),
+    jwtSecret,
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

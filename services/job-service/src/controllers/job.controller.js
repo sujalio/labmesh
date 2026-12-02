@@ -1,0 +1,18 @@
+export function createJobController(jobService) {
+  const handle =
+    (action, statusCode = 200) =>
+    async (req, res, next) => {
+      try {
+        res.status(statusCode).json({ status: 'ok', data: await action(req) });
+      } catch (error) {
+        next(error);
+      }
+    };
+  return {
+    create: handle((req) => jobService.createJob(req.auth, req.body), 201),
+    list: handle((req) => jobService.listJobs(req.auth, req.query)),
+    getById: handle((req) => jobService.getJobById(req.auth, req.params.id)),
+    update: handle((req) => jobService.updateJob(req.auth, req.params.id, req.body)),
+    remove: handle((req) => jobService.deleteJob(req.auth, req.params.id)),
+  };
+}

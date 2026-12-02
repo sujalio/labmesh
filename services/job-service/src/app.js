@@ -1,9 +1,14 @@
 import express from 'express';
 import { createHealthRouter } from './routes/health.routes.js';
+import { createJobRouter } from './routes/job.routes.js';
+import { createJobRepository } from './repositories/job.repository.js';
+import { createJobService } from './services/job.service.js';
+import { notFoundHandler, errorHandler } from './middleware/error-handler.js';
 
 export function createApp(options = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(express.json({ limit: '16kb' }));
   app.use(
     '/health',
     createHealthRouter({
@@ -11,5 +16,13 @@ export function createApp(options = {}) {
       readinessTimeoutMs: options.readinessTimeoutMs,
     })
   );
+  if (options.jobService || options.jwtSecret) {
+    const jobService =
+      options.jobService ||
+      createJobService({ jobRepository: options.jobRepository || createJobRepository() });
+    app.use('/', createJobRouter({ jobService, jwtSecret: options.jwtSecret }));
+  }
+  app.use(notFoundHandler);
+  app.use(errorHandler);
   return app;
 }
