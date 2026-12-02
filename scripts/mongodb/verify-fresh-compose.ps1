@@ -5,6 +5,7 @@ $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $suffix = [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $project = "labmesh-fresh-auth-$suffix"
 $testVolume = "labmesh_mongodb_fresh_compose_$suffix"
+$testNetwork = "labmesh_fresh_compose_network_$suffix"
 $seedContainer = "labmesh-fresh-keyfile-seed-$suffix"
 $override = Join-Path ([IO.Path]::GetTempPath()) "$project.yaml"
 $keyfile = Join-Path ([IO.Path]::GetTempPath()) "$project.keyfile"
@@ -48,18 +49,19 @@ try {
     [Environment]::SetEnvironmentVariable($name, (New-TestSecret), 'Process')
   }
 
-  [IO.File]::WriteAllText($override, "volumes:`n  mongodb_data:`n    name: $testVolume`n    external: true`n")
+  [IO.File]::WriteAllText($override, "volumes:`n  mongodb_data:`n    name: $testVolume`n    external: true`nnetworks:`n  labmesh_net:`n    name: $testNetwork`n")
   $bytes = New-Object byte[] 756
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   [IO.File]::WriteAllText($keyfile, [Convert]::ToBase64String($bytes), [Text.Encoding]::ASCII)
 
-  $composeArgs = @('-p', $project, '-f', 'compose.yaml', '-f', 'compose.auth.yaml', '-f', $override)
+  $composeArgs = @('-p', $project, '-f', 'compose.yaml', '-f', $override)
   docker compose @composeArgs config --quiet
   Assert-DockerSuccess 'Isolated Compose configuration did not parse'
   $configJson = docker compose @composeArgs config --format json
   Assert-DockerSuccess 'Could not inspect isolated Compose configuration'
   $config = $configJson | ConvertFrom-Json
   if ($config.volumes.mongodb_data.name -ne $testVolume -or
+      $config.networks.labmesh_net.name -ne $testNetwork -or
       $config.services.mongodb.volumes[0].source -ne 'mongodb_data' -or
       [string] $config.services.mongodb.ports[0].published -ne [string] $testPort) {
     throw 'Compose configuration does not use the disposable volume; stopped'

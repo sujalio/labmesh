@@ -4,9 +4,9 @@ LabMesh is a distributed resource orchestration and job scheduling platform desi
 
 ---
 
-## Current Status: Phase 7 RabbitMQ Foundation (Verified PASS)
+## Current Status: Phase 8 Full Compose Integration (Live Verified)
 
-This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, the live-verified Phase 4 NGINX API Gateway, and the Phase 5 Redis, Phase 6 Kafka, and Phase 7 RabbitMQ infrastructure foundations. Redis, Kafka, and RabbitMQ are not yet used by application services or workers. Full seven-service Compose integration belongs to Phase 8. Always include `compose.auth.yaml` when starting this authenticated stack.
+This repository contains the Phase 1 foundation, Phase 2 service/worker scaffolds, verified Phase 3A/3B MongoDB ownership and authentication, the live-verified Phase 4 NGINX API Gateway, and the Phase 5 Redis, Phase 6 Kafka, and Phase 7 RabbitMQ infrastructure foundations. Redis, Kafka, and RabbitMQ are not yet used by application services or workers. Phase 8 integrates all seven services and the worker in root Compose. The root `compose.yaml` starts the authenticated stack with `docker compose up -d`.
 
 ### What is Implemented in Phase 1
 
@@ -47,7 +47,7 @@ In Phase 2, those service readiness endpoints only confirmed the process shell w
 
 ### What Is Implemented in Phase 5
 
-- **Redis Foundation:** Pinned `redis:7.4.2-alpine` overlay (`compose.redis.yaml`), protected by a local `REDIS_PASSWORD`, bound to `127.0.0.1`, with AOF persistence on the named `redis_data` volume, a 256 MB `noeviction` memory policy, and an authenticated health check.
+- **Redis Foundation:** Pinned `redis:7.4.2-alpine` configuration in root `compose.yaml`, protected by a local `REDIS_PASSWORD`, bound to `127.0.0.1`, with AOF persistence on the named `redis_data` volume, a 256 MB `noeviction` memory policy, and an authenticated health check.
 - **No Application Integration:** No service, worker, or gateway connects to Redis or performs Redis operations. Planned key namespaces and persistence/security rationale are documented in [infra/redis/README.md](infra/redis/README.md).
 - **Verification:** See [phase-5-report.md](docs/phase-reports/phase-5-report.md) for live status, auth, persistence, network, non-regression, and repository checks.
 
@@ -63,6 +63,12 @@ In Phase 2, those service readiness endpoints only confirmed the process shell w
 - **RabbitMQ Foundation:** Pinned `rabbitmq:4.0.9-management-alpine` broker, non-guest local credentials, persistent `rabbitmq_data` volume, stable `rabbit@rabbitmq` node name, health check, and loopback-only AMQP and Management host ports.
 - **Topology:** An idempotent initializer imports two durable direct exchanges, four durable classic queues, four bindings, and dead-letter routing. No producers, consumers, retry handlers, or job execution logic exist. See [infra/rabbitmq/README.md](infra/rabbitmq/README.md).
 - **Verification:** Live broker, topology, user isolation, persistence, internal reachability, and non-regression checks are recorded in [phase-7-report.md](docs/phase-reports/phase-7-report.md). This Windows host denies the default `5672` and `15672` binds, so ignored local `.env` maps to loopback `5673` and `15673`; container ports remain `5672` and `15672`.
+
+### What Is Implemented in Phase 8
+
+- **Single authenticated stack:** Root `compose.yaml` defines all 16 services and one dedicated `labmesh_network` bridge network. All four active data volumes retain their existing explicit names.
+- **Service isolation:** The seven business services have internal ports and only their own authenticated MongoDB URI; the worker has no MongoDB credentials. The gateway remains the sole published application entry point.
+- **Live verification:** Thirteen long-running containers are healthy, three initializers exited successfully, all seven database readiness routes return `connected`, and the worker scaled to two replicas and back to one. See [phase-8-report.md](docs/phase-reports/phase-8-report.md).
 
 ### Not Implemented Yet
 
@@ -125,13 +131,13 @@ npm test
 ### 4. Start the Local Docker Compose Stack
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml up -d --build
+docker compose up -d
 ```
 
 Verify container states:
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml ps
+docker compose ps
 ```
 
 ### 5. Verify Health Endpoints
@@ -177,13 +183,13 @@ Expected: nine `[verify-auth] PASS` lines. The earlier `npm run test:transaction
 To stop the containers without destroying your database volume:
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml stop
+docker compose stop
 ```
 
 or
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml down
+docker compose down
 ```
 
 > [!CAUTION]

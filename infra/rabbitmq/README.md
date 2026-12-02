@@ -18,7 +18,7 @@ The execute, retry, and cancel queues are durable classic queues. Each has `x-de
 For manual verification, use all six Compose overlays and `--no-deps` when targeting RabbitMQ services. For example:
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml -f compose.rabbitmq.yaml ps -a
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml -f compose.rabbitmq.yaml exec -T rabbitmq rabbitmqctl list_queues name durable auto_delete arguments
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml -f compose.rabbitmq.yaml exec -T rabbitmq rabbitmqctl list_bindings source_name destination_name routing_key
+docker compose ps -a
+docker compose exec -T rabbitmq rabbitmqctl list_queues name durable auto_delete arguments
+docker compose exec -T rabbitmq rabbitmqctl list_bindings source_name destination_name routing_key
 ```

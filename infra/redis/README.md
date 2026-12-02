@@ -26,13 +26,13 @@ The Redis password is supplied through the local `.env` variable `REDIS_PASSWORD
 Always include the authenticated stack overlays when starting Redis, and use `--no-deps redis` when adding it to an already-running stack:
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml up -d --no-deps redis
+docker compose up -d
 ```
 
 Safe authenticated check (the password is read from the container environment and is not printed):
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping'
+docker compose exec -T redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping'
 ```
 
 Expected output: `PONG`. Never put the password in command-line arguments or logs.

@@ -40,18 +40,17 @@ Kafka stores its KRaft metadata and topic partitions under `/var/lib/kafka/data`
 Include the authenticated stack overlays when validating the full configuration. On an already-running stack, start only the Kafka services with `--no-deps` so existing services are not restarted:
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml up -d --no-deps kafka
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml up -d --no-deps kafka-init
+docker compose up -d
 ```
 
 Read-only checks:
 
 ```powershell
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml ps -a
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml exec -T kafka /opt/kafka/bin/kafka-topics.sh --version
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml exec -T kafka /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
-docker compose -f compose.yaml -f compose.auth.yaml -f compose.gateway.yaml -f compose.redis.yaml -f compose.kafka.yaml exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe
+docker compose ps -a
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --version
+docker compose exec -T kafka /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe
 ```
 
 See `docs/phase-reports/phase-6-report.md` for the verified runtime state and repository checks.
