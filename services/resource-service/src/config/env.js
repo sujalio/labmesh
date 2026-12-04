@@ -54,6 +54,15 @@ export function loadEnv(envSource = process.env) {
     'MONGODB_RETRY_INTERVAL_MS',
     errors
   );
+  const kafkaBrokers = (envSource.KAFKA_BROKERS || 'kafka:9092')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (!kafkaBrokers.length || kafkaBrokers.some((x) => !/^[^\s:,]+:\d+$/.test(x)))
+    errors.push('KAFKA_BROKERS must be a comma-separated host:port list.');
+  const kafkaTopic = envSource.KAFKA_TOPIC || 'resource-events';
+  if (kafkaTopic !== 'resource-events')
+    errors.push('KAFKA_TOPIC does not match this service event topic.');
 
   if (errors.length > 0) {
     throw new Error(`Configuration validation failed:\n - ${errors.join('\n - ')}`);
@@ -67,5 +76,8 @@ export function loadEnv(envSource = process.env) {
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,
+    kafkaBrokers,
+    kafkaClientId: envSource.KAFKA_CLIENT_ID || 'resource-service',
+    kafkaTopic,
   });
 }

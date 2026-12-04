@@ -80,9 +80,12 @@ function stubRepository() {
     },
   };
 }
-function fixture() {
+function fixture(eventPublisher) {
   const repository = stubRepository();
-  return { app: createApp({ jwtSecret: secret, reservationRepository: repository }), repository };
+  return {
+    app: createApp({ jwtSecret: secret, reservationRepository: repository, eventPublisher }),
+    repository,
+  };
 }
 async function create(app, body = input) {
   return request(app)
@@ -112,6 +115,39 @@ describe('Scheduler JWT', () => {
 });
 
 describe('Scheduler HTTP API', () => {
+  it('publishes confirmed, cancelled, and completed reservation events', async () => {
+    const events = [];
+    const { app } = fixture({ publish: async (...event) => events.push(event) });
+    const created = await create(app);
+    const id = created.body.data.reservation.id;
+    await request(app)
+      .patch(`/reservations/${id}`)
+      .set('Authorization', bearer('admin', adminId))
+      .send({ status: 'CANCELLED' });
+    const second = await create(app, { ...input, requestId: 'req-2' });
+    const secondId = second.body.data.reservation.id;
+    await request(app)
+      .patch(`/reservations/${secondId}`)
+      .set('Authorization', bearer('admin', adminId))
+      .send({ status: 'ACTIVE' });
+    await request(app)
+      .patch(`/reservations/${secondId}`)
+      .set('Authorization', bearer('admin', adminId))
+      .send({ status: 'COMPLETED' });
+    assert.deepEqual(
+      events.map(([type]) => type),
+      [
+        'RESERVATION_CONFIRMED',
+        'RESERVATION_CANCELLED',
+        'RESERVATION_CONFIRMED',
+        'RESERVATION_COMPLETED',
+      ]
+    );
+    assert.equal(events[0][1].entityType, 'reservation');
+    assert.equal(events[0][1].actorUserId, adminId);
+    assert.equal(events[0][1].requestId, 'req-1');
+  });
+
   it('requires authentication for all endpoints', async () => {
     const { app } = fixture();
     for (const call of [

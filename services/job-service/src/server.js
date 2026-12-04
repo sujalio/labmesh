@@ -6,9 +6,20 @@ import {
   stopDbConnectionRetries,
 } from './db/connection.js';
 import { createApp } from './app.js';
+import { createKafkaProducer } from './infra/kafka.producer.js';
+import { createDomainEventsPublisher } from './events/domain-events.publisher.js';
 import './models/job.model.js';
 
 const env = loadEnv();
+const kafka = createKafkaProducer({ brokers: env.kafkaBrokers, clientId: env.kafkaClientId });
+const eventPublisher = createDomainEventsPublisher({
+  producer: kafka.producer,
+  topic: env.kafkaTopic,
+  logger: console,
+});
+kafka
+  .connect()
+  .catch((err) => console.warn('[job-service] Kafka producer connect failed:', err.name));
 
 const app = createApp({
   dbChecker: checkDbReadiness,
@@ -16,6 +27,7 @@ const app = createApp({
   jwtSecret: env.jwtSecret,
   executionWorkerUrl: env.executionWorkerUrl,
   workerRequestTimeoutMs: env.workerRequestTimeoutMs,
+  eventPublisher,
 });
 
 const server = app.listen(env.port, '0.0.0.0', () => {
@@ -46,6 +58,9 @@ async function shutdown(signal) {
       process.exitCode = 1;
     }
     try {
+      await kafka
+        .disconnect()
+        .catch((err) => console.warn('[job-service] Kafka disconnect failed:', err.name));
       await disconnectDb();
       process.exit(process.exitCode || 0);
     } catch (dbErr) {

@@ -11,10 +11,12 @@ export function createResourceController(resourceService) {
     };
 
   return {
-    create: handle((req) => resourceService.createResource(req.body), 201),
+    create: handle((req) => resourceService.createResource(req.body, req.auth?.userId), 201),
     list: handle((req) => resourceService.listResources(req.query)),
     getById: handle((req) => resourceService.getResourceById(req.params.id)),
-    update: handle((req) => resourceService.updateResource(req.params.id, req.body)),
-    remove: handle((req) => resourceService.deleteResource(req.params.id)),
+    update: handle((req) =>
+      resourceService.updateResource(req.params.id, req.body, req.auth?.userId)
+    ),
+    remove: handle((req) => resourceService.deleteResource(req.params.id, req.auth?.userId)),
   };
 }

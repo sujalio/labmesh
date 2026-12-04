@@ -16,6 +16,9 @@ describe('Resource Service environment', () => {
     assert.equal(env.mongodbReadinessTimeoutMs, 2000);
     assert.equal(env.mongodbRetryIntervalMs, 5000);
     assert.equal(env.jwtSecret, base.JWT_SECRET);
+    assert.deepEqual(env.kafkaBrokers, ['kafka:9092']);
+    assert.equal(env.kafkaClientId, 'resource-service');
+    assert.equal(env.kafkaTopic, 'resource-events');
   });
 
   it('accepts custom valid values and trims the JWT secret', () => {
@@ -44,6 +47,15 @@ describe('Resource Service environment', () => {
     for (const port of ['0', 'abc', '65536']) {
       assert.throws(() => loadEnv({ ...base, PORT: port }), /PORT/);
     }
+  });
+
+  it('validates Kafka broker addresses and pre-provisioned topics', () => {
+    assert.deepEqual(loadEnv({ ...base, KAFKA_BROKERS: 'kafka:9092,broker:9092' }).kafkaBrokers, [
+      'kafka:9092',
+      'broker:9092',
+    ]);
+    assert.throws(() => loadEnv({ ...base, KAFKA_BROKERS: 'not-a-broker' }), /KAFKA_BROKERS/);
+    assert.throws(() => loadEnv({ ...base, KAFKA_TOPIC: 'new-topic' }), /service event topic/);
   });
 
   it('requires a JWT secret with at least 32 trimmed characters', () => {

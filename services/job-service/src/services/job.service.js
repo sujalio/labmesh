@@ -28,7 +28,20 @@ const transitions = {
   FAILED: [JOB_STATUSES.QUEUED],
   UNCERTAIN: [JOB_STATUSES.QUEUED],
 };
-export function createJobService({ jobRepository, workerClient }) {
+export function createJobService({ jobRepository, workerClient, eventPublisher }) {
+  async function publish(eventType, job, auth, extra = {}) {
+    try {
+      await eventPublisher?.publish(eventType, {
+        entityType: 'job',
+        entityId: String(job.id),
+        userId: String(job.userId),
+        actorUserId: auth?.userId ? String(auth.userId) : null,
+        reservationId: job.reservationId,
+        jobType: job.jobType,
+        ...extra,
+      });
+    } catch {}
+  }
   return {
     async dispatchJob(auth, id, rawBody) {
       if (auth.role !== ROLES.ADMIN) throw forbidden();
@@ -68,20 +81,27 @@ export function createJobService({ jobRepository, workerClient }) {
         currentAttemptId: null,
       });
       if (!job) throw notFound();
+      if (job.status === JOB_STATUSES.COMPLETED || job.status === JOB_STATUSES.FAILED)
+        await publish(
+          job.status === JOB_STATUSES.COMPLETED ? 'JOB_COMPLETED' : 'JOB_FAILED',
+          job,
+          auth,
+          { attemptCount: job.attemptCount }
+        );
       if (failure) throw failure;
       return { job, execution: result };
     },
     async createJob(auth, rawBody) {
       const input = validateCreateJobInput(rawBody);
-      return {
-        job: await jobRepository.create({
-          ...input,
-          userId: String(auth.userId),
-          status: JOB_STATUSES.SUBMITTED,
-          attemptCount: 0,
-          currentAttemptId: null,
-        }),
-      };
+      const job = await jobRepository.create({
+        ...input,
+        userId: String(auth.userId),
+        status: JOB_STATUSES.SUBMITTED,
+        attemptCount: 0,
+        currentAttemptId: null,
+      });
+      await publish('JOB_SUBMITTED', job, auth);
+      return { job };
     },
     async listJobs(auth, rawQuery) {
       const filter = validateListJobsQuery(rawQuery);
@@ -138,6 +158,20 @@ export function createJobService({ jobRepository, workerClient }) {
       }
       const job = await jobRepository.updateById(id, nextPatch);
       if (!job) throw notFound();
+      if (patch.status === JOB_STATUSES.QUEUED && existing.status !== JOB_STATUSES.QUEUED)
+        await publish('JOB_QUEUED', job, auth);
+      else if (
+        patch.status === JOB_STATUSES.COMPLETED &&
+        existing.status !== JOB_STATUSES.COMPLETED
+      )
+        await publish('JOB_COMPLETED', job, auth, { attemptCount: job.attemptCount });
+      else if (patch.status === JOB_STATUSES.FAILED && existing.status !== JOB_STATUSES.FAILED)
+        await publish('JOB_FAILED', job, auth, { attemptCount: job.attemptCount });
+      else if (
+        patch.status === JOB_STATUSES.CANCELLED &&
+        existing.status !== JOB_STATUSES.CANCELLED
+      )
+        await publish('JOB_CANCELLED', job, auth);
       return { job };
     },
     async deleteJob(auth, id) {

@@ -72,10 +72,15 @@ function createStubRepository() {
   };
 }
 
-function fixture(schedulerClient) {
+function fixture(schedulerClient, eventPublisher) {
   const repository = createStubRepository();
   return {
-    app: createApp({ jwtSecret: secret, requestRepository: repository, schedulerClient }),
+    app: createApp({
+      jwtSecret: secret,
+      requestRepository: repository,
+      schedulerClient,
+      eventPublisher,
+    }),
     repository,
   };
 }
@@ -186,6 +191,42 @@ describe('Request JWT verification', () => {
 });
 
 describe('Request HTTP API', () => {
+  it('publishes submitted, scheduled, rejected, and cancelled lifecycle events', async () => {
+    const events = [];
+    const schedulerClient = { createReservation: async () => ({ id: 'reservation-event-test' }) };
+    const { app } = fixture(schedulerClient, { publish: async (...event) => events.push(event) });
+    const submitted = await create(app);
+    const scheduledId = submitted.body.data.request.id;
+    await request(app)
+      .post(`/${scheduledId}/schedule`)
+      .set('Authorization', bearer('admin', adminId))
+      .send({ resourceId: 'resource-event-test' });
+    const rejected = await create(app);
+    await request(app)
+      .patch(`/${rejected.body.data.request.id}`)
+      .set('Authorization', bearer('admin', adminId))
+      .send({ status: 'REJECTED', rejectionReason: 'verification' });
+    const cancelled = await create(app);
+    await request(app)
+      .patch(`/${cancelled.body.data.request.id}`)
+      .set('Authorization', bearer('user', ownerId))
+      .send({ status: 'CANCELLED' });
+    assert.deepEqual(
+      events.map(([type]) => type),
+      [
+        'REQUEST_SUBMITTED',
+        'REQUEST_SCHEDULED',
+        'REQUEST_SUBMITTED',
+        'REQUEST_REJECTED',
+        'REQUEST_SUBMITTED',
+        'REQUEST_CANCELLED',
+      ]
+    );
+    assert.equal(events[0][1].userId, ownerId);
+    assert.equal(events[1][1].reservationId, 'reservation-event-test');
+    assert.equal(events[3][1].rejectionReason, 'verification');
+  });
+
   it('requires authentication on every CRUD endpoint', async () => {
     const { app } = fixture();
     const calls = [

@@ -21,6 +21,7 @@ export function createApp(options = {}) {
       options.schedulerService ||
       createSchedulerService({
         reservationRepository: options.reservationRepository || createReservationRepository(),
+        eventPublisher: options.eventPublisher,
       });
     app.use('/', createSchedulerRouter({ schedulerService, jwtSecret: options.jwtSecret }));
   }

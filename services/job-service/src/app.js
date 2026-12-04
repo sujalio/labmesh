@@ -28,6 +28,7 @@ export function createApp(options = {}) {
             baseUrl: options.executionWorkerUrl,
             timeoutMs: options.workerRequestTimeoutMs,
           }),
+        eventPublisher: options.eventPublisher,
       });
     app.use('/', createJobRouter({ jobService, jwtSecret: options.jwtSecret }));
   }

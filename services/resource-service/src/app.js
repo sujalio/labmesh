@@ -21,6 +21,7 @@ export function createApp(options = {}) {
       options.resourceService ||
       createResourceService({
         resourceRepository: options.resourceRepository || createResourceRepository(),
+        eventPublisher: options.eventPublisher,
       });
     app.use('/', createResourceRouter({ resourceService, jwtSecret: options.jwtSecret }));
   }

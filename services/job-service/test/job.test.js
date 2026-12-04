@@ -59,10 +59,10 @@ function stubRepository() {
     },
   };
 }
-function fixture(workerClient) {
+function fixture(workerClient, eventPublisher) {
   const repository = stubRepository();
   return {
-    app: createApp({ jwtSecret: secret, jobRepository: repository, workerClient }),
+    app: createApp({ jwtSecret: secret, jobRepository: repository, workerClient, eventPublisher }),
     repository,
   };
 }
@@ -111,6 +111,48 @@ it('dispatches to worker, persists success or failure, and enforces admin and st
     .send({});
   assert.equal(outage.status, 502);
   assert.equal((await repository.findById(third.body.data.job.id)).status, 'FAILED');
+});
+
+it('publishes submitted, queued, completed, and cancelled lifecycle events', async () => {
+  const events = [];
+  const workerClient = {
+    runTask: async ({ payload }) => ({
+      status: payload.parameters.fail ? 'FAILED' : 'SUCCEEDED',
+      ...payload,
+    }),
+  };
+  const { app } = fixture(workerClient, { publish: async (...event) => events.push(event) });
+  const created = await create(app);
+  const id = created.body.data.job.id;
+  await patch(app, id, { status: 'QUEUED' });
+  const done = await request(app)
+    .post(`/jobs/${id}/dispatch`)
+    .set('Authorization', bearer('admin', adminId))
+    .send({ durationMs: 0 });
+  assert.equal(done.body.data.job.status, 'COMPLETED');
+  const cancelled = await create(app);
+  await patch(app, cancelled.body.data.job.id, { status: 'CANCELLED' }, 'user', ownerId);
+  const failed = await create(app, ownerId, { parameters: { fail: true } });
+  const failedDispatch = await request(app)
+    .post(`/jobs/${failed.body.data.job.id}/dispatch`)
+    .set('Authorization', bearer('admin', adminId))
+    .send({ durationMs: 0 });
+  assert.equal(failedDispatch.body.data.job.status, 'FAILED');
+  assert.deepEqual(
+    events.map(([type]) => type),
+    [
+      'JOB_SUBMITTED',
+      'JOB_QUEUED',
+      'JOB_COMPLETED',
+      'JOB_SUBMITTED',
+      'JOB_CANCELLED',
+      'JOB_SUBMITTED',
+      'JOB_FAILED',
+    ]
+  );
+  assert.equal(events[0][1].entityType, 'job');
+  assert.equal(events[0][1].userId, ownerId);
+  assert.equal(events[2][1].attemptCount, 1);
 });
 const input = {
   reservationId: 'res-1',

@@ -46,6 +46,15 @@ export function loadEnv(envSource = process.env) {
     'INTERNAL_REQUEST_TIMEOUT_MS',
     errors
   );
+  const kafkaBrokers = (envSource.KAFKA_BROKERS || 'kafka:9092')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (!kafkaBrokers.length || kafkaBrokers.some((x) => !/^[^\s:,]+:\d+$/.test(x)))
+    errors.push('KAFKA_BROKERS must be a comma-separated host:port list.');
+  const kafkaTopic = envSource.KAFKA_TOPIC || 'request-events';
+  if (kafkaTopic !== 'request-events')
+    errors.push('KAFKA_TOPIC does not match this service event topic.');
 
   const mongodbConnectTimeoutMs = parseStrictPositiveInt(
     envSource.MONGODB_CONNECT_TIMEOUT_MS || '5000',
@@ -74,6 +83,9 @@ export function loadEnv(envSource = process.env) {
     jwtSecret,
     schedulerServiceUrl,
     internalRequestTimeoutMs,
+    kafkaBrokers,
+    kafkaClientId: envSource.KAFKA_CLIENT_ID || 'request-service',
+    kafkaTopic,
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

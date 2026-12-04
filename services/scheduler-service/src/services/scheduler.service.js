@@ -21,18 +21,32 @@ const conflict = () =>
 const transition = (status) =>
   new AppError('INVALID_STATUS_TRANSITION', `Cannot modify a reservation in ${status} status`, 409);
 
-export function createSchedulerService({ reservationRepository }) {
+export function createSchedulerService({ reservationRepository, eventPublisher }) {
+  async function publish(eventType, data) {
+    try {
+      await eventPublisher?.publish(eventType, data);
+    } catch {}
+  }
   return {
-    async createReservation(rawBody) {
+    async createReservation(rawBody, auth) {
       const data = validateCreateReservationInput(rawBody);
       if ((await reservationRepository.findConflicting(data)).length) throw conflict();
       try {
-        return {
-          reservation: await reservationRepository.create({
-            ...data,
-            status: RESERVATION_STATUSES.CONFIRMED,
-          }),
-        };
+        const reservation = await reservationRepository.create({
+          ...data,
+          status: RESERVATION_STATUSES.CONFIRMED,
+        });
+        await publish('RESERVATION_CONFIRMED', {
+          entityType: 'reservation',
+          entityId: String(reservation.id),
+          userId: String(reservation.userId),
+          actorUserId: auth?.userId ? String(auth.userId) : null,
+          requestId: String(reservation.requestId),
+          resourceId: String(reservation.resourceId),
+          startTime: reservation.startTime,
+          endTime: reservation.endTime,
+        });
+        return { reservation };
       } catch (error) {
         if (error?.code === 11000)
           throw new AppError(
@@ -104,6 +118,30 @@ export function createSchedulerService({ reservationRepository }) {
       }
       const reservation = await reservationRepository.updateById(id, patch);
       if (!reservation) throw notFound();
+      if (
+        patch.status === RESERVATION_STATUSES.CANCELLED &&
+        existing.status !== RESERVATION_STATUSES.CANCELLED
+      )
+        await publish('RESERVATION_CANCELLED', {
+          entityType: 'reservation',
+          entityId: String(reservation.id),
+          userId: String(reservation.userId),
+          actorUserId: String(auth.userId),
+          requestId: String(reservation.requestId),
+          resourceId: String(reservation.resourceId),
+        });
+      else if (
+        patch.status === RESERVATION_STATUSES.COMPLETED &&
+        existing.status !== RESERVATION_STATUSES.COMPLETED
+      )
+        await publish('RESERVATION_COMPLETED', {
+          entityType: 'reservation',
+          entityId: String(reservation.id),
+          userId: String(reservation.userId),
+          actorUserId: String(auth.userId),
+          requestId: String(reservation.requestId),
+          resourceId: String(reservation.resourceId),
+        });
       return { reservation };
     },
     async deleteReservation(auth, id) {

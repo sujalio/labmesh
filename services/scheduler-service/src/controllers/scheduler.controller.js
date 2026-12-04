@@ -9,7 +9,7 @@ export function createSchedulerController(schedulerService) {
       }
     };
   return {
-    create: handle((req) => schedulerService.createReservation(req.body), 201),
+    create: handle((req) => schedulerService.createReservation(req.body, req.auth), 201),
     list: handle((req) => schedulerService.listReservations(req.auth, req.query)),
     getById: handle((req) => schedulerService.getReservationById(req.auth, req.params.id)),
     update: handle((req) => schedulerService.updateReservation(req.auth, req.params.id, req.body)),

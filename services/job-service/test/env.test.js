@@ -20,6 +20,9 @@ describe('Job Service environment', () => {
     assert.equal(env.nodeEnv, 'development');
     assert.equal(env.mongodbConnectTimeoutMs, 5000);
     assert.equal(env.jwtSecret, base.JWT_SECRET);
+    assert.deepEqual(env.kafkaBrokers, ['kafka:9092']);
+    assert.equal(env.kafkaClientId, 'job-service');
+    assert.equal(env.kafkaTopic, 'job-events');
   });
   it('accepts custom configuration and trims the secret', () => {
     const env = loadEnv({
@@ -40,5 +43,13 @@ describe('Job Service environment', () => {
     for (const secret of [undefined, '', 'short'])
       assert.throws(() => loadEnv({ ...base, JWT_SECRET: secret }), /JWT_SECRET/);
     assert.equal(loadEnv({ ...base, JWT_SECRET: 'x'.repeat(32) }).jwtSecret.length, 32);
+  });
+  it('validates Kafka broker addresses and pre-provisioned topics', () => {
+    assert.deepEqual(loadEnv({ ...base, KAFKA_BROKERS: 'kafka:9092,broker:9092' }).kafkaBrokers, [
+      'kafka:9092',
+      'broker:9092',
+    ]);
+    assert.throws(() => loadEnv({ ...base, KAFKA_BROKERS: 'not-a-broker' }), /KAFKA_BROKERS/);
+    assert.throws(() => loadEnv({ ...base, KAFKA_TOPIC: 'new-topic' }), /service event topic/);
   });
 });

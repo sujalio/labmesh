@@ -28,6 +28,7 @@ export function createApp(options = {}) {
             baseUrl: options.schedulerServiceUrl,
             timeoutMs: options.internalRequestTimeoutMs,
           }),
+        eventPublisher: options.eventPublisher,
       });
     app.use('/', createRequestRouter({ requestService, jwtSecret: options.jwtSecret }));
   }

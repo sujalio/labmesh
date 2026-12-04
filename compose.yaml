@@ -268,6 +268,9 @@ services:
       PORT: '3001'
       SCHEDULER_SERVICE_URL: http://scheduler-service:3003
       INTERNAL_REQUEST_TIMEOUT_MS: '5000'
+      KAFKA_BROKERS: 'kafka:9092'
+      KAFKA_CLIENT_ID: request-service
+      KAFKA_TOPIC: request-events
       JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
       MONGODB_URI: mongodb://labmesh_request_user:${MONGO_REQUEST_PASSWORD:?Set the request Service password in .env}@mongodb:27017/labmesh_requests?authSource=labmesh_requests&replicaSet=rs0
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
@@ -277,6 +280,10 @@ services:
       mongodb:
         condition: service_healthy
       mongodb-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:
@@ -303,10 +310,17 @@ services:
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
       MONGODB_READINESS_TIMEOUT_MS: '2000'
       MONGODB_RETRY_INTERVAL_MS: '5000'
+      KAFKA_BROKERS: 'kafka:9092'
+      KAFKA_CLIENT_ID: resource-service
+      KAFKA_TOPIC: resource-events
     depends_on:
       mongodb:
         condition: service_healthy
       mongodb-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:
@@ -333,10 +347,17 @@ services:
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
       MONGODB_READINESS_TIMEOUT_MS: '2000'
       MONGODB_RETRY_INTERVAL_MS: '5000'
+      KAFKA_BROKERS: 'kafka:9092'
+      KAFKA_CLIENT_ID: scheduler-service
+      KAFKA_TOPIC: request-events
     depends_on:
       mongodb:
         condition: service_healthy
       mongodb-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:
@@ -365,10 +386,17 @@ services:
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
       MONGODB_READINESS_TIMEOUT_MS: '2000'
       MONGODB_RETRY_INTERVAL_MS: '5000'
+      KAFKA_BROKERS: 'kafka:9092'
+      KAFKA_CLIENT_ID: job-service
+      KAFKA_TOPIC: job-events
     depends_on:
       mongodb:
         condition: service_healthy
       mongodb-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:

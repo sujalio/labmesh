@@ -71,9 +71,12 @@ function createStubRepository() {
   };
 }
 
-function fixture() {
+function fixture(eventPublisher) {
   const repository = createStubRepository();
-  return { app: createApp({ jwtSecret: secret, resourceRepository: repository }), repository };
+  return {
+    app: createApp({ jwtSecret: secret, resourceRepository: repository, eventPublisher }),
+    repository,
+  };
 }
 
 const payload = {
@@ -107,6 +110,27 @@ describe('Resource JWT verification', () => {
 });
 
 describe('Resource HTTP API', () => {
+  it('publishes create, update, and delete events with the authenticated actor', async () => {
+    const events = [];
+    const { app } = fixture({ publish: async (...event) => events.push(event) });
+    const created = await request(app)
+      .post('/')
+      .set('Authorization', bearer('admin'))
+      .send(payload);
+    const id = created.body.data.resource.id;
+    await request(app)
+      .patch(`/${id}`)
+      .set('Authorization', bearer('admin'))
+      .send({ adminStatus: 'disabled' });
+    await request(app).delete(`/${id}`).set('Authorization', bearer('admin'));
+    assert.deepEqual(
+      events.map(([type]) => type),
+      ['RESOURCE_CREATED', 'RESOURCE_UPDATED', 'RESOURCE_DELETED']
+    );
+    assert.ok(events.every(([, data]) => data.entityType === 'resource'));
+    assert.ok(events.every(([, data]) => data.actorUserId === '507f1f77bcf86cd799439011'));
+  });
+
   it('requires authentication for every CRUD endpoint', async () => {
     const { app } = fixture();
     const calls = [

@@ -15,7 +15,19 @@ function forbidden() {
   return new AppError('FORBIDDEN', 'Insufficient permissions', 403);
 }
 
-export function createRequestService({ requestRepository, schedulerClient }) {
+export function createRequestService({ requestRepository, schedulerClient, eventPublisher }) {
+  async function publish(eventType, data) {
+    try {
+      await eventPublisher?.publish(eventType, data);
+    } catch {}
+  }
+  const eventData = (request, auth, extra = {}) => ({
+    entityType: 'request',
+    entityId: String(request.id),
+    userId: String(request.userId),
+    actorUserId: auth?.userId ? String(auth.userId) : null,
+    ...extra,
+  });
   return {
     async scheduleRequest(auth, id, rawBody, token) {
       if (auth.role !== ROLES.ADMIN) throw forbidden();
@@ -48,6 +60,10 @@ export function createRequestService({ requestRepository, schedulerClient }) {
         reservationId: reservation.id,
       });
       if (!updated) throw notFound();
+      await publish(
+        'REQUEST_SCHEDULED',
+        eventData(updated, auth, { reservationId: reservation.id })
+      );
       return { request: updated, reservation };
     },
     async createRequest(auth, rawBody) {
@@ -59,6 +75,7 @@ export function createRequestService({ requestRepository, schedulerClient }) {
         reservationId: null,
         rejectionReason: null,
       });
+      await publish('REQUEST_SUBMITTED', eventData(request, auth));
       return { request };
     },
     async listRequests(auth, rawQuery) {
@@ -117,6 +134,27 @@ export function createRequestService({ requestRepository, schedulerClient }) {
 
       const request = await requestRepository.updateById(id, patch);
       if (!request) throw notFound();
+      if (
+        patch.status === REQUEST_STATUSES.SCHEDULED &&
+        existing.status !== REQUEST_STATUSES.SCHEDULED
+      )
+        await publish(
+          'REQUEST_SCHEDULED',
+          eventData(request, auth, { reservationId: request.reservationId })
+        );
+      else if (
+        patch.status === REQUEST_STATUSES.REJECTED &&
+        existing.status !== REQUEST_STATUSES.REJECTED
+      )
+        await publish(
+          'REQUEST_REJECTED',
+          eventData(request, auth, { rejectionReason: request.rejectionReason })
+        );
+      else if (
+        patch.status === REQUEST_STATUSES.CANCELLED &&
+        existing.status !== REQUEST_STATUSES.CANCELLED
+      )
+        await publish('REQUEST_CANCELLED', eventData(request, auth));
       return { request };
     },
     async deleteRequest(auth, id) {
