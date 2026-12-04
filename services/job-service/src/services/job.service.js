@@ -28,7 +28,7 @@ const transitions = {
   FAILED: [JOB_STATUSES.QUEUED],
   UNCERTAIN: [JOB_STATUSES.QUEUED],
 };
-export function createJobService({ jobRepository, workerClient, eventPublisher }) {
+export function createJobService({ jobRepository, workerClient, eventPublisher, jobQueue }) {
   async function publish(eventType, job, auth, extra = {}) {
     try {
       await eventPublisher?.publish(eventType, {
@@ -43,6 +43,74 @@ export function createJobService({ jobRepository, workerClient, eventPublisher }
     } catch {}
   }
   return {
+    async enqueueJob(auth, id, rawBody) {
+      if (auth.role !== ROLES.ADMIN) throw forbidden();
+      const input = validateDispatchJobInput(rawBody);
+      const existing = await jobRepository.findById(id);
+      if (!existing) throw notFound();
+      const retry = [JOB_STATUSES.FAILED, JOB_STATUSES.UNCERTAIN].includes(existing.status);
+      if (retry && existing.retrySafe !== true)
+        throw new AppError('JOB_NOT_RETRY_SAFE', 'Job is not marked retrySafe for retry', 409);
+      if (![JOB_STATUSES.SUBMITTED, JOB_STATUSES.QUEUED].includes(existing.status) && !retry)
+        throw transition();
+      if (!jobQueue)
+        throw new AppError('JOB_QUEUE_UNAVAILABLE', 'Job queue is temporarily unavailable', 503);
+      const updated = await jobRepository.updateById(id, {
+        status: JOB_STATUSES.QUEUED,
+        currentAttemptId: null,
+      });
+      if (!updated) throw notFound();
+      const payload = {
+        jobId: String(updated.id),
+        reservationId: updated.reservationId,
+        jobType: updated.jobType,
+        parameters: updated.parameters,
+        retrySafe: updated.retrySafe,
+        durationMs: input.durationMs,
+        simulateFailure: input.simulateFailure,
+      };
+      const routingKey = retry ? 'job.retry' : 'job.execute';
+      try {
+        await (retry ? jobQueue.publishRetryJob(payload) : jobQueue.publishExecuteJob(payload));
+      } catch {
+        throw new AppError('JOB_QUEUE_UNAVAILABLE', 'Job queue is temporarily unavailable', 503);
+      }
+      await publish('JOB_QUEUED', updated, auth);
+      return { job: updated, queued: true, routingKey };
+    },
+    async startJobAttempt(id) {
+      const existing = await jobRepository.findById(id);
+      if (!existing) throw notFound();
+      if (existing.status !== JOB_STATUSES.QUEUED) throw transition();
+      const attemptCount = existing.attemptCount + 1;
+      const job = await jobRepository.updateById(id, {
+        status: JOB_STATUSES.RUNNING,
+        attemptCount,
+        currentAttemptId: `attempt-${attemptCount}`,
+      });
+      if (!job) throw notFound();
+      return { job };
+    },
+    async completeJobAttempt(id, rawBody) {
+      const existing = await jobRepository.findById(id);
+      if (!existing) throw notFound();
+      if (
+        existing.status !== JOB_STATUSES.RUNNING ||
+        existing.currentAttemptId !== rawBody.attemptId
+      )
+        throw transition();
+      if (!['SUCCEEDED', 'FAILED'].includes(rawBody.status))
+        throw new AppError('VALIDATION_ERROR', 'status must be SUCCEEDED or FAILED', 400);
+      const job = await jobRepository.updateById(id, {
+        status: rawBody.status === 'SUCCEEDED' ? JOB_STATUSES.COMPLETED : JOB_STATUSES.FAILED,
+        currentAttemptId: null,
+      });
+      if (!job) throw notFound();
+      await publish(rawBody.status === 'SUCCEEDED' ? 'JOB_COMPLETED' : 'JOB_FAILED', job, null, {
+        attemptCount: job.attemptCount,
+      });
+      return { job };
+    },
     async dispatchJob(auth, id, rawBody) {
       if (auth.role !== ROLES.ADMIN) throw forbidden();
       if (!workerClient)
@@ -158,6 +226,13 @@ export function createJobService({ jobRepository, workerClient, eventPublisher }
       }
       const job = await jobRepository.updateById(id, nextPatch);
       if (!job) throw notFound();
+      if (
+        auth.role === ROLES.ADMIN &&
+        existing.status === JOB_STATUSES.RUNNING &&
+        patch.status === JOB_STATUSES.CANCELLING &&
+        jobQueue
+      )
+        await jobQueue.publishCancelJob({ jobId: String(job.id) }).catch(() => undefined);
       if (patch.status === JOB_STATUSES.QUEUED && existing.status !== JOB_STATUSES.QUEUED)
         await publish('JOB_QUEUED', job, auth);
       else if (

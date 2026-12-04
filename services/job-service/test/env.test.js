@@ -4,6 +4,7 @@ import { loadEnv } from '../src/config/env.js';
 const base = {
   MONGODB_URI: 'mongodb://127.0.0.1:27017/labmesh_jobs',
   JWT_SECRET: 'job-test-secret-with-at-least-32-characters',
+  INTERNAL_SERVICE_TOKEN: 'internal-test-token-that-is-at-least-32-chars',
 };
 describe('Job Service environment', () => {
   it('validates worker endpoint and timeout', () => {
@@ -23,6 +24,8 @@ describe('Job Service environment', () => {
     assert.deepEqual(env.kafkaBrokers, ['kafka:9092']);
     assert.equal(env.kafkaClientId, 'job-service');
     assert.equal(env.kafkaTopic, 'job-events');
+    assert.equal(env.rabbitmqUrl, '');
+    assert.equal(env.rabbitmqExchange, 'labmesh.jobs.direct');
   });
   it('accepts custom configuration and trims the secret', () => {
     const env = loadEnv({
@@ -51,5 +54,16 @@ describe('Job Service environment', () => {
     ]);
     assert.throws(() => loadEnv({ ...base, KAFKA_BROKERS: 'not-a-broker' }), /KAFKA_BROKERS/);
     assert.throws(() => loadEnv({ ...base, KAFKA_TOPIC: 'new-topic' }), /service event topic/);
+  });
+  it('validates RabbitMQ URL and internal callback token', () => {
+    assert.equal(
+      loadEnv({ ...base, RABBITMQ_URL: 'amqp://user:pass@rabbitmq:5672/' }).rabbitmqUrl,
+      'amqp://user:pass@rabbitmq:5672/'
+    );
+    assert.throws(() => loadEnv({ ...base, RABBITMQ_URL: 'http://rabbitmq' }), /RABBITMQ_URL/);
+    assert.throws(
+      () => loadEnv({ ...base, INTERNAL_SERVICE_TOKEN: 'short' }),
+      /INTERNAL_SERVICE_TOKEN/
+    );
   });
 });

@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -6,6 +6,7 @@ import { createApp } from '../src/app.js';
 import { verifyAccessToken } from '../src/utils/jwt.js';
 import { AppError } from '../src/utils/app-error.js';
 const secret = 'job-http-test-secret-with-32-characters';
+const internalToken = 'unit-test-internal-service-token-32chars';
 const ownerId = '507f1f77bcf86cd799439011',
   otherId = '507f1f77bcf86cd799439012',
   adminId = '507f1f77bcf86cd799439013';
@@ -59,10 +60,17 @@ function stubRepository() {
     },
   };
 }
-function fixture(workerClient, eventPublisher) {
+function fixture(workerClient, eventPublisher, jobQueue) {
   const repository = stubRepository();
   return {
-    app: createApp({ jwtSecret: secret, jobRepository: repository, workerClient, eventPublisher }),
+    app: createApp({
+      jwtSecret: secret,
+      jobRepository: repository,
+      workerClient,
+      eventPublisher,
+      jobQueue,
+      internalServiceToken: internalToken,
+    }),
     repository,
   };
 }
@@ -169,6 +177,117 @@ async function create(app, id = ownerId, extra = {}) {
 async function patch(app, id, body, role = 'admin', actor = adminId) {
   return request(app).patch(`/jobs/${id}`).set('Authorization', bearer(role, actor)).send(body);
 }
+
+it('enqueues jobs to execute or retry with admin authorization and maps queue failures', async () => {
+  const calls = [];
+  const jobQueue = {
+    publishExecuteJob: async (payload) => calls.push(['job.execute', payload]),
+    publishRetryJob: async (payload) => calls.push(['job.retry', payload]),
+  };
+  const { app, repository } = fixture(undefined, undefined, jobQueue);
+  const created = await create(app);
+  const id = created.body.data.job.id;
+  assert.equal(
+    (await request(app).post(`/jobs/${id}/enqueue`).set('Authorization', bearer('user')).send({}))
+      .status,
+    403
+  );
+  const queued = await request(app)
+    .post(`/jobs/${id}/enqueue`)
+    .set('Authorization', bearer('admin', adminId))
+    .send({ durationMs: 12 });
+  assert.equal(queued.status, 202);
+  assert.equal(queued.body.data.routingKey, 'job.execute');
+  assert.equal(calls[0][0], 'job.execute');
+  const retryJob = await create(app);
+  const retryId = retryJob.body.data.job.id;
+  repository.rows.get(retryId).status = 'FAILED';
+  repository.rows.get(retryId).retrySafe = false;
+  const retried = await request(app)
+    .post(`/jobs/${retryId}/enqueue`)
+    .set('Authorization', bearer('admin', adminId))
+    .send({});
+  assert.equal(retried.status, 409);
+  repository.rows.get(retryId).retrySafe = true;
+  const retryResponse = await request(app)
+    .post(`/jobs/${retryId}/enqueue`)
+    .set('Authorization', bearer('admin', adminId))
+    .send({});
+  assert.equal(retryResponse.status, 202);
+  assert.equal(retryResponse.body.data.routingKey, 'job.retry');
+  const done = await create(app);
+  repository.rows.get(done.body.data.job.id).status = 'COMPLETED';
+  assert.equal(
+    (
+      await request(app)
+        .post(`/jobs/${done.body.data.job.id}/enqueue`)
+        .set('Authorization', bearer('admin', adminId))
+        .send({})
+    ).status,
+    409
+  );
+  const unavailable = fixture(undefined, undefined, {
+    publishExecuteJob: async () => {
+      throw new Error('offline');
+    },
+  });
+  const unqueued = await create(unavailable.app);
+  assert.equal(
+    (
+      await request(unavailable.app)
+        .post(`/jobs/${unqueued.body.data.job.id}/enqueue`)
+        .set('Authorization', bearer('admin', adminId))
+        .send({})
+    ).status,
+    503
+  );
+});
+
+it('protects internal callbacks and transitions queued jobs through completion or failure', async () => {
+  const events = [];
+  const { app, repository } = fixture(
+    undefined,
+    { publish: async (...event) => events.push(event) },
+    {}
+  );
+  const created = await create(app);
+  const id = created.body.data.job.id;
+  await repository.updateById(id, { status: 'QUEUED' });
+  for (const tokenValue of [undefined, 'wrong-token']) {
+    const response = await request(app)
+      .post(`/internal/jobs/${id}/start`)
+      .set(tokenValue ? 'X-Internal-Service-Token' : 'x-unused', tokenValue || '')
+      .send({});
+    assert.equal(response.status, 401);
+  }
+  const started = await request(app)
+    .post(`/internal/jobs/${id}/start`)
+    .set('X-Internal-Service-Token', internalToken)
+    .send({});
+  assert.equal(started.status, 200);
+  const attemptId = started.body.data.job.currentAttemptId;
+  const completed = await request(app)
+    .post(`/internal/jobs/${id}/complete`)
+    .set('X-Internal-Service-Token', internalToken)
+    .send({ attemptId, status: 'SUCCEEDED' });
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.data.job.status, 'COMPLETED');
+  const second = await create(app);
+  await repository.updateById(second.body.data.job.id, { status: 'QUEUED' });
+  const started2 = await request(app)
+    .post(`/internal/jobs/${second.body.data.job.id}/start`)
+    .set('X-Internal-Service-Token', internalToken)
+    .send({});
+  const failed = await request(app)
+    .post(`/internal/jobs/${second.body.data.job.id}/complete`)
+    .set('X-Internal-Service-Token', internalToken)
+    .send({ attemptId: started2.body.data.job.currentAttemptId, status: 'FAILED' });
+  assert.equal(failed.body.data.job.status, 'FAILED');
+  assert.deepEqual(
+    events.map(([type]) => type).filter((type) => ['JOB_COMPLETED', 'JOB_FAILED'].includes(type)),
+    ['JOB_COMPLETED', 'JOB_FAILED']
+  );
+});
 
 describe('Job JWT', () => {
   it('accepts access claims and rejects invalid and refresh tokens', () => {

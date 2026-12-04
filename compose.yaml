@@ -389,6 +389,9 @@ services:
       KAFKA_BROKERS: 'kafka:9092'
       KAFKA_CLIENT_ID: job-service
       KAFKA_TOPIC: job-events
+      RABBITMQ_URL: 'amqp://${RABBITMQ_USER:?RABBITMQ_USER must be set}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}@rabbitmq:5672/'
+      RABBITMQ_EXCHANGE: 'labmesh.jobs.direct'
+      INTERNAL_SERVICE_TOKEN: '${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (min 32 chars)}'
     depends_on:
       mongodb:
         condition: service_healthy
@@ -397,6 +400,10 @@ services:
       kafka:
         condition: service_healthy
       kafka-init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      rabbitmq-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:
@@ -496,6 +503,15 @@ services:
     environment:
       NODE_ENV: development
       PORT: '3100'
+      RABBITMQ_URL: 'amqp://${RABBITMQ_USER:?RABBITMQ_USER must be set}:${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}@rabbitmq:5672/'
+      JOB_SERVICE_URL: 'http://job-service:3004'
+      INTERNAL_SERVICE_TOKEN: '${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env (min 32 chars)}'
+      WORKER_PREFETCH: '2'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      rabbitmq-init:
+        condition: service_completed_successfully
     restart: unless-stopped
     networks:
       - labmesh_net

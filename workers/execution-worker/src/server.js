@@ -1,15 +1,37 @@
 import app from './app.js';
+import { loadEnv } from './config/env.js';
+import { runTask } from './executor.js';
+import { createJobServiceClient } from './clients/job-service.client.js';
+import { createRabbitMqConsumer, createTaskMessageHandler } from './infra/rabbitmq.consumer.js';
 
-const port = Number(process.env.PORT || '3100');
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error('PORT must be an integer between 1 and 65535.');
-}
+const env = loadEnv();
+const port = env.port;
+const consumer = env.rabbitmqUrl
+  ? createRabbitMqConsumer({
+      url: env.rabbitmqUrl,
+      prefetch: env.prefetch,
+      handler: createTaskMessageHandler({
+        executeTask: runTask,
+        jobServiceClient: createJobServiceClient({
+          baseUrl: env.jobServiceUrl,
+          token: env.internalServiceToken,
+          timeoutMs: env.callbackTimeoutMs,
+        }),
+        logger: console,
+      }),
+      logger: console,
+    })
+  : null;
 
 const server = app.listen(port, '0.0.0.0', () => {
   console.log('execution-worker listening on port ' + port);
+  consumer
+    ?.start()
+    .catch((error) => console.error('RabbitMQ consumer startup failed:', error.message));
 });
 
-function shutdown() {
+async function shutdown() {
+  await consumer?.stop();
   server.close((error) => {
     if (error) {
       console.error('HTTP server shutdown failed:', error.message);

@@ -29,8 +29,16 @@ export function createApp(options = {}) {
             timeoutMs: options.workerRequestTimeoutMs,
           }),
         eventPublisher: options.eventPublisher,
+        jobQueue: options.jobQueue,
       });
-    app.use('/', createJobRouter({ jobService, jwtSecret: options.jwtSecret }));
+    app.use(
+      '/',
+      createJobRouter({
+        jobService,
+        jwtSecret: options.jwtSecret,
+        internalServiceToken: options.internalServiceToken,
+      })
+    );
   }
   app.use(notFoundHandler);
   app.use(errorHandler);

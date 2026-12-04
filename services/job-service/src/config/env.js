@@ -53,6 +53,15 @@ export function loadEnv(envSource = process.env) {
   const kafkaTopic = envSource.KAFKA_TOPIC || 'job-events';
   if (kafkaTopic !== 'job-events')
     errors.push('KAFKA_TOPIC does not match this service event topic.');
+  const rabbitmqUrl = envSource.RABBITMQ_URL || '';
+  if (rabbitmqUrl && !/^amqps?:\/\//i.test(rabbitmqUrl))
+    errors.push('RABBITMQ_URL must use amqp:// or amqps://.');
+  const internalServiceToken =
+    typeof envSource.INTERNAL_SERVICE_TOKEN === 'string'
+      ? envSource.INTERNAL_SERVICE_TOKEN.trim()
+      : '';
+  if (internalServiceToken.length < 32)
+    errors.push('INTERNAL_SERVICE_TOKEN must be at least 32 characters.');
 
   const mongodbConnectTimeoutMs = parseStrictPositiveInt(
     envSource.MONGODB_CONNECT_TIMEOUT_MS || '5000',
@@ -84,6 +93,9 @@ export function loadEnv(envSource = process.env) {
     kafkaBrokers,
     kafkaClientId: envSource.KAFKA_CLIENT_ID || 'job-service',
     kafkaTopic,
+    rabbitmqUrl,
+    rabbitmqExchange: envSource.RABBITMQ_EXCHANGE || 'labmesh.jobs.direct',
+    internalServiceToken,
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

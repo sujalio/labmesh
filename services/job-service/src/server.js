@@ -8,9 +8,16 @@ import {
 import { createApp } from './app.js';
 import { createKafkaProducer } from './infra/kafka.producer.js';
 import { createDomainEventsPublisher } from './events/domain-events.publisher.js';
+import { createRabbitMqPublisher } from './infra/rabbitmq.publisher.js';
 import './models/job.model.js';
 
 const env = loadEnv();
+const jobQueue = createRabbitMqPublisher({
+  url: env.rabbitmqUrl,
+  exchange: env.rabbitmqExchange,
+  logger: console,
+});
+jobQueue.connect();
 const kafka = createKafkaProducer({ brokers: env.kafkaBrokers, clientId: env.kafkaClientId });
 const eventPublisher = createDomainEventsPublisher({
   producer: kafka.producer,
@@ -28,6 +35,8 @@ const app = createApp({
   executionWorkerUrl: env.executionWorkerUrl,
   workerRequestTimeoutMs: env.workerRequestTimeoutMs,
   eventPublisher,
+  jobQueue,
+  internalServiceToken: env.internalServiceToken,
 });
 
 const server = app.listen(env.port, '0.0.0.0', () => {
@@ -61,6 +70,7 @@ async function shutdown(signal) {
       await kafka
         .disconnect()
         .catch((err) => console.warn('[job-service] Kafka disconnect failed:', err.name));
+      await jobQueue.close();
       await disconnectDb();
       process.exit(process.exitCode || 0);
     } catch (dbErr) {
