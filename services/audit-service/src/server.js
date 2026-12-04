@@ -6,12 +6,20 @@ import {
   stopDbConnectionRetries,
 } from './db/connection.js';
 import { createApp } from './app.js';
+import { createRedisClient } from './infra/redis.client.js';
+import { createTokenRevocationStore } from './infra/token-revocation.store.js';
 import './models/audit-log.model.js';
 import { createKafkaEventConsumer } from './infra/kafka.consumer.js';
 import { createAuditRepository } from './repositories/audit.repository.js';
 import { createAuditService } from './services/audit.service.js';
 
 const env = loadEnv();
+const redis = env.redisUrl ? createRedisClient(env.redisUrl) : null;
+const tokenRevocationStore = redis ? createTokenRevocationStore(redis) : undefined;
+if (redis)
+  redis
+    .connectRedis()
+    .catch((err) => console.warn('[audit-service] Redis connect failed:', err.name));
 
 const repository = createAuditRepository();
 const service = createAuditService({ auditRepository: repository });
@@ -19,6 +27,7 @@ const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
   jwtSecret: env.jwtSecret,
+  tokenRevocationStore,
   auditService: service,
 });
 const consumer = createKafkaEventConsumer({
@@ -59,6 +68,9 @@ async function shutdown(signal) {
       process.exitCode = 1;
     }
     try {
+      await redis
+        ?.disconnectRedis()
+        .catch((err) => console.warn('[audit-service] Redis disconnect failed:', err.name));
       await disconnectDb();
       process.exit(process.exitCode || 0);
     } catch (dbErr) {

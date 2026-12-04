@@ -295,6 +295,7 @@ describe('Job JWT', () => {
       userId: adminId,
       email: `${adminId}@example.test`,
       role: 'admin',
+      jti: null,
     });
     assert.throws(() => verifyAccessToken(`${token()}x`, { secret }), /Invalid token/);
     assert.throws(() => verifyAccessToken(token(), { secret: 'wrong' }), /Invalid token/);

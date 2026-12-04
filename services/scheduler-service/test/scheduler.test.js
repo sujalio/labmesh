@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { verifyAccessToken } from '../src/utils/jwt.js';
+import { AppError } from '../src/utils/app-error.js';
 
 const secret = 'scheduler-http-test-secret-with-32-characters';
 const ownerId = '507f1f77bcf86cd799439011';
@@ -80,10 +81,15 @@ function stubRepository() {
     },
   };
 }
-function fixture(eventPublisher) {
+function fixture(eventPublisher, resourceLock) {
   const repository = stubRepository();
   return {
-    app: createApp({ jwtSecret: secret, reservationRepository: repository, eventPublisher }),
+    app: createApp({
+      jwtSecret: secret,
+      reservationRepository: repository,
+      eventPublisher,
+      resourceLock,
+    }),
     repository,
   };
 }
@@ -100,6 +106,7 @@ describe('Scheduler JWT', () => {
       userId: adminId,
       email: `${adminId}@example.test`,
       role: 'admin',
+      jti: null,
     });
     assert.throws(() => verifyAccessToken(`${token()}x`, { secret }), /Invalid token/);
     assert.throws(() => verifyAccessToken(token(), { secret: 'wrong' }), /Invalid token/);
@@ -115,6 +122,35 @@ describe('Scheduler JWT', () => {
 });
 
 describe('Scheduler HTTP API', () => {
+  it('locks reservation creation and time-window changes by resource and propagates lock conflicts', async () => {
+    const lockedResources = [];
+    const resourceLock = {
+      async withResourceLock(resourceId, fn) {
+        lockedResources.push(resourceId);
+        return fn();
+      },
+    };
+    const { app } = fixture(undefined, resourceLock);
+    const created = await create(app);
+    assert.equal(created.status, 201);
+    const reservationId = created.body.data.reservation.id;
+    const updated = await request(app)
+      .patch(`/reservations/${reservationId}`)
+      .set('Authorization', bearer('admin', adminId))
+      .send({ startTime: '2030-01-01T08:00:00.000Z' });
+    assert.equal(updated.status, 200);
+    assert.deepEqual(lockedResources, ['res-1', 'res-1']);
+
+    const conflictLock = {
+      async withResourceLock() {
+        throw new AppError('RESOURCE_LOCK_CONFLICT', 'busy', 409);
+      },
+    };
+    const blocked = await create(fixture(undefined, conflictLock).app);
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.code, 'RESOURCE_LOCK_CONFLICT');
+  });
+
   it('publishes confirmed, cancelled, and completed reservation events', async () => {
     const events = [];
     const { app } = fixture({ publish: async (...event) => events.push(event) });

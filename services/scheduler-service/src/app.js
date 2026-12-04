@@ -22,8 +22,16 @@ export function createApp(options = {}) {
       createSchedulerService({
         reservationRepository: options.reservationRepository || createReservationRepository(),
         eventPublisher: options.eventPublisher,
+        resourceLock: options.resourceLock,
       });
-    app.use('/', createSchedulerRouter({ schedulerService, jwtSecret: options.jwtSecret }));
+    app.use(
+      '/',
+      createSchedulerRouter({
+        schedulerService,
+        jwtSecret: options.jwtSecret,
+        tokenRevocationStore: options.tokenRevocationStore,
+      })
+    );
   }
   app.use(notFoundHandler);
   app.use(errorHandler);

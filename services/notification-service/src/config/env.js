@@ -59,6 +59,10 @@ export function loadEnv(envSource = process.env) {
   if (!kafkaBrokers.length || kafkaBrokers.some((x) => !/^[^\s:,]+:\d+$/.test(x)))
     errors.push('KAFKA_BROKERS must be a comma-separated host:port list.');
 
+  const redisUrl = typeof envSource.REDIS_URL === 'string' ? envSource.REDIS_URL.trim() : '';
+  if (redisUrl && !/^rediss?:\/\//i.test(redisUrl))
+    errors.push('REDIS_URL must start with redis:// or rediss://.');
+
   if (errors.length > 0) {
     throw new Error(`Configuration validation failed:\n - ${errors.join('\n - ')}`);
   }
@@ -71,6 +75,7 @@ export function loadEnv(envSource = process.env) {
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,
     jwtSecret,
+    redisUrl,
     kafkaBrokers,
     kafkaClientId: envSource.KAFKA_CLIENT_ID || 'notification-service',
     kafkaGroupId: envSource.KAFKA_GROUP_ID || 'notification-service-group',

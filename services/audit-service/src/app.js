@@ -20,7 +20,14 @@ export function createApp(options = {}) {
     const service =
       options.auditService ||
       createAuditService({ auditRepository: options.auditRepository || createAuditRepository() });
-    app.use('/', createAuditRouter({ service, jwtSecret: options.jwtSecret }));
+    app.use(
+      '/',
+      createAuditRouter({
+        service,
+        jwtSecret: options.jwtSecret,
+        tokenRevocationStore: options.tokenRevocationStore,
+      })
+    );
     app.use((_q, r) =>
       r.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } })
     );

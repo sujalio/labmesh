@@ -6,11 +6,19 @@ import {
   stopDbConnectionRetries,
 } from './db/connection.js';
 import { createApp } from './app.js';
+import { createRedisClient } from './infra/redis.client.js';
+import { createTokenRevocationStore } from './infra/token-revocation.store.js';
 import { createKafkaProducer } from './infra/kafka.producer.js';
 import { createDomainEventsPublisher } from './events/domain-events.publisher.js';
 import './models/resource.model.js';
 
 const env = loadEnv();
+const redis = env.redisUrl ? createRedisClient(env.redisUrl) : null;
+const tokenRevocationStore = redis ? createTokenRevocationStore(redis) : undefined;
+if (redis)
+  redis
+    .connectRedis()
+    .catch((err) => console.warn('[resource-service] Redis connect failed:', err.name));
 const kafka = createKafkaProducer({ brokers: env.kafkaBrokers, clientId: env.kafkaClientId });
 const eventPublisher = createDomainEventsPublisher({
   producer: kafka.producer,
@@ -25,6 +33,7 @@ const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
   jwtSecret: env.jwtSecret,
+  tokenRevocationStore,
   eventPublisher,
 });
 
@@ -59,6 +68,9 @@ async function shutdown(signal) {
       await kafka
         .disconnect()
         .catch((err) => console.warn('[resource-service] Kafka disconnect failed:', err.name));
+      await redis
+        ?.disconnectRedis()
+        .catch((err) => console.warn('[resource-service] Redis disconnect failed:', err.name));
       await disconnectDb();
       process.exit(process.exitCode || 0);
     } catch (dbErr) {

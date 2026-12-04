@@ -173,6 +173,7 @@ describe('Request JWT verification', () => {
       userId: adminId,
       email: `${adminId}@example.test`,
       role: 'admin',
+      jti: null,
     });
   });
 

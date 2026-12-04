@@ -21,7 +21,9 @@ const conflict = () =>
 const transition = (status) =>
   new AppError('INVALID_STATUS_TRANSITION', `Cannot modify a reservation in ${status} status`, 409);
 
-export function createSchedulerService({ reservationRepository, eventPublisher }) {
+export function createSchedulerService({ reservationRepository, eventPublisher, resourceLock }) {
+  const runWithLock = (resourceId, fn) =>
+    resourceLock ? resourceLock.withResourceLock(resourceId, fn) : fn();
   async function publish(eventType, data) {
     try {
       await eventPublisher?.publish(eventType, data);
@@ -30,32 +32,34 @@ export function createSchedulerService({ reservationRepository, eventPublisher }
   return {
     async createReservation(rawBody, auth) {
       const data = validateCreateReservationInput(rawBody);
-      if ((await reservationRepository.findConflicting(data)).length) throw conflict();
-      try {
-        const reservation = await reservationRepository.create({
-          ...data,
-          status: RESERVATION_STATUSES.CONFIRMED,
-        });
-        await publish('RESERVATION_CONFIRMED', {
-          entityType: 'reservation',
-          entityId: String(reservation.id),
-          userId: String(reservation.userId),
-          actorUserId: auth?.userId ? String(auth.userId) : null,
-          requestId: String(reservation.requestId),
-          resourceId: String(reservation.resourceId),
-          startTime: reservation.startTime,
-          endTime: reservation.endTime,
-        });
-        return { reservation };
-      } catch (error) {
-        if (error?.code === 11000)
-          throw new AppError(
-            'DUPLICATE_REQUEST_RESERVATION',
-            'A reservation already exists for this requestId',
-            409
-          );
-        throw error;
-      }
+      return runWithLock(data.resourceId, async () => {
+        if ((await reservationRepository.findConflicting(data)).length) throw conflict();
+        try {
+          const reservation = await reservationRepository.create({
+            ...data,
+            status: RESERVATION_STATUSES.CONFIRMED,
+          });
+          await publish('RESERVATION_CONFIRMED', {
+            entityType: 'reservation',
+            entityId: String(reservation.id),
+            userId: String(reservation.userId),
+            actorUserId: auth?.userId ? String(auth.userId) : null,
+            requestId: String(reservation.requestId),
+            resourceId: String(reservation.resourceId),
+            startTime: reservation.startTime,
+            endTime: reservation.endTime,
+          });
+          return { reservation };
+        } catch (error) {
+          if (error?.code === 11000)
+            throw new AppError(
+              'DUPLICATE_REQUEST_RESERVATION',
+              'A reservation already exists for this requestId',
+              409
+            );
+          throw error;
+        }
+      });
     },
     async listReservations(auth, rawQuery) {
       const filter = validateListReservationsQuery(rawQuery);
@@ -103,6 +107,12 @@ export function createSchedulerService({ reservationRepository, eventPublisher }
             throw new AppError('VALIDATION_ERROR', 'Validation failed', 400, [
               { field: 'endTime', message: 'Must be after startTime' },
             ]);
+        }
+      }
+      const update = async () => {
+        if (patch.startTime || patch.endTime) {
+          const startTime = patch.startTime ?? new Date(existing.startTime);
+          const endTime = patch.endTime ?? new Date(existing.endTime);
           if (
             (
               await reservationRepository.findConflicting({
@@ -115,34 +125,35 @@ export function createSchedulerService({ reservationRepository, eventPublisher }
           )
             throw conflict();
         }
-      }
-      const reservation = await reservationRepository.updateById(id, patch);
-      if (!reservation) throw notFound();
-      if (
-        patch.status === RESERVATION_STATUSES.CANCELLED &&
-        existing.status !== RESERVATION_STATUSES.CANCELLED
-      )
-        await publish('RESERVATION_CANCELLED', {
-          entityType: 'reservation',
-          entityId: String(reservation.id),
-          userId: String(reservation.userId),
-          actorUserId: String(auth.userId),
-          requestId: String(reservation.requestId),
-          resourceId: String(reservation.resourceId),
-        });
-      else if (
-        patch.status === RESERVATION_STATUSES.COMPLETED &&
-        existing.status !== RESERVATION_STATUSES.COMPLETED
-      )
-        await publish('RESERVATION_COMPLETED', {
-          entityType: 'reservation',
-          entityId: String(reservation.id),
-          userId: String(reservation.userId),
-          actorUserId: String(auth.userId),
-          requestId: String(reservation.requestId),
-          resourceId: String(reservation.resourceId),
-        });
-      return { reservation };
+        const reservation = await reservationRepository.updateById(id, patch);
+        if (!reservation) throw notFound();
+        if (
+          patch.status === RESERVATION_STATUSES.CANCELLED &&
+          existing.status !== RESERVATION_STATUSES.CANCELLED
+        )
+          await publish('RESERVATION_CANCELLED', {
+            entityType: 'reservation',
+            entityId: String(reservation.id),
+            userId: String(reservation.userId),
+            actorUserId: String(auth.userId),
+            requestId: String(reservation.requestId),
+            resourceId: String(reservation.resourceId),
+          });
+        else if (
+          patch.status === RESERVATION_STATUSES.COMPLETED &&
+          existing.status !== RESERVATION_STATUSES.COMPLETED
+        )
+          await publish('RESERVATION_COMPLETED', {
+            entityType: 'reservation',
+            entityId: String(reservation.id),
+            userId: String(reservation.userId),
+            actorUserId: String(auth.userId),
+            requestId: String(reservation.requestId),
+            resourceId: String(reservation.resourceId),
+          });
+        return { reservation };
+      };
+      return patch.startTime || patch.endTime ? runWithLock(existing.resourceId, update) : update();
     },
     async deleteReservation(auth, id) {
       if (auth.role !== ROLES.ADMIN) throw forbidden();

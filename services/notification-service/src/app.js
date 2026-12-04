@@ -22,7 +22,14 @@ export function createApp(options = {}) {
       createNotificationService({
         notificationRepository: options.notificationRepository || createNotificationRepository(),
       });
-    app.use('/', createNotificationRouter({ service, jwtSecret: options.jwtSecret }));
+    app.use(
+      '/',
+      createNotificationRouter({
+        service,
+        jwtSecret: options.jwtSecret,
+        tokenRevocationStore: options.tokenRevocationStore,
+      })
+    );
     app.use((req, res) =>
       res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } })
     );

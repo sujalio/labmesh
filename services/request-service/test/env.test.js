@@ -70,3 +70,10 @@ describe('Request Service environment', () => {
     assert.equal(loadEnv({ ...base, JWT_SECRET: 'x'.repeat(32) }).jwtSecret.length, 32);
   });
 });
+
+it('accepts optional Redis URL and rejects unsupported schemes', () => {
+  assert.equal(loadEnv(base).redisUrl, '');
+  const valid = loadEnv({ ...base, REDIS_URL: 'rediss://cache.example.test:6380' });
+  assert.equal(valid.redisUrl, 'rediss://cache.example.test:6380');
+  assert.throws(() => loadEnv({ ...base, REDIS_URL: 'http://cache.example.test' }), /REDIS_URL/);
+});

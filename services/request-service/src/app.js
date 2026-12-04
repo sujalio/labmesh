@@ -30,7 +30,14 @@ export function createApp(options = {}) {
           }),
         eventPublisher: options.eventPublisher,
       });
-    app.use('/', createRequestRouter({ requestService, jwtSecret: options.jwtSecret }));
+    app.use(
+      '/',
+      createRequestRouter({
+        requestService,
+        jwtSecret: options.jwtSecret,
+        tokenRevocationStore: options.tokenRevocationStore,
+      })
+    );
   }
   app.use(notFoundHandler);
   app.use(errorHandler);

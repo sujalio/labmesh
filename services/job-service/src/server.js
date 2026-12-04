@@ -6,12 +6,20 @@ import {
   stopDbConnectionRetries,
 } from './db/connection.js';
 import { createApp } from './app.js';
+import { createRedisClient } from './infra/redis.client.js';
+import { createTokenRevocationStore } from './infra/token-revocation.store.js';
 import { createKafkaProducer } from './infra/kafka.producer.js';
 import { createDomainEventsPublisher } from './events/domain-events.publisher.js';
 import { createRabbitMqPublisher } from './infra/rabbitmq.publisher.js';
 import './models/job.model.js';
 
 const env = loadEnv();
+const redis = env.redisUrl ? createRedisClient(env.redisUrl) : null;
+const tokenRevocationStore = redis ? createTokenRevocationStore(redis) : undefined;
+if (redis)
+  redis
+    .connectRedis()
+    .catch((err) => console.warn('[job-service] Redis connect failed:', err.name));
 const jobQueue = createRabbitMqPublisher({
   url: env.rabbitmqUrl,
   exchange: env.rabbitmqExchange,
@@ -32,6 +40,7 @@ const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
   jwtSecret: env.jwtSecret,
+  tokenRevocationStore,
   executionWorkerUrl: env.executionWorkerUrl,
   workerRequestTimeoutMs: env.workerRequestTimeoutMs,
   eventPublisher,
@@ -71,6 +80,9 @@ async function shutdown(signal) {
         .disconnect()
         .catch((err) => console.warn('[job-service] Kafka disconnect failed:', err.name));
       await jobQueue.close();
+      await redis
+        ?.disconnectRedis()
+        .catch((err) => console.warn('[job-service] Redis disconnect failed:', err.name));
       await disconnectDb();
       process.exit(process.exitCode || 0);
     } catch (dbErr) {

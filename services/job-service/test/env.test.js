@@ -67,3 +67,10 @@ describe('Job Service environment', () => {
     );
   });
 });
+
+it('accepts optional Redis URL and rejects unsupported schemes', () => {
+  assert.equal(loadEnv(base).redisUrl, '');
+  const valid = loadEnv({ ...base, REDIS_URL: 'rediss://cache.example.test:6380' });
+  assert.equal(valid.redisUrl, 'rediss://cache.example.test:6380');
+  assert.throws(() => loadEnv({ ...base, REDIS_URL: 'http://cache.example.test' }), /REDIS_URL/);
+});

@@ -36,6 +36,7 @@ export function createApp(options = {}) {
       createJobRouter({
         jobService,
         jwtSecret: options.jwtSecret,
+        tokenRevocationStore: options.tokenRevocationStore,
         internalServiceToken: options.internalServiceToken,
       })
     );

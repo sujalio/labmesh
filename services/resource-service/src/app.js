@@ -23,7 +23,14 @@ export function createApp(options = {}) {
         resourceRepository: options.resourceRepository || createResourceRepository(),
         eventPublisher: options.eventPublisher,
       });
-    app.use('/', createResourceRouter({ resourceService, jwtSecret: options.jwtSecret }));
+    app.use(
+      '/',
+      createResourceRouter({
+        resourceService,
+        jwtSecret: options.jwtSecret,
+        tokenRevocationStore: options.tokenRevocationStore,
+      })
+    );
   }
   app.use(notFoundHandler);
   app.use(errorHandler);

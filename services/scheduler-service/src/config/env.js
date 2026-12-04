@@ -62,6 +62,10 @@ export function loadEnv(envSource = process.env) {
   if (kafkaTopic !== 'request-events')
     errors.push('KAFKA_TOPIC does not match this service event topic.');
 
+  const redisUrl = typeof envSource.REDIS_URL === 'string' ? envSource.REDIS_URL.trim() : '';
+  if (redisUrl && !/^rediss?:\/\//i.test(redisUrl))
+    errors.push('REDIS_URL must start with redis:// or rediss://.');
+
   if (errors.length > 0) {
     throw new Error(`Configuration validation failed:\n - ${errors.join('\n - ')}`);
   }
@@ -71,6 +75,7 @@ export function loadEnv(envSource = process.env) {
     port,
     mongodbUri: mongodbUri.trim(),
     jwtSecret,
+    redisUrl,
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

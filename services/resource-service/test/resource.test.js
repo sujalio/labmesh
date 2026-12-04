@@ -91,6 +91,7 @@ describe('Resource JWT verification', () => {
       userId: '507f1f77bcf86cd799439011',
       email: 'admin@example.test',
       role: 'admin',
+      jti: null,
     });
   });
 

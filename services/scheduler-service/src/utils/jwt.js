@@ -12,7 +12,12 @@ export function verifyAccessToken(token, { secret }) {
       payload.type === 'refresh'
     )
       throw new Error('Invalid access token claims');
-    return { userId: payload.sub, email: payload.email, role: payload.role };
+    return {
+      userId: payload.sub,
+      email: payload.email,
+      role: payload.role,
+      jti: payload.jti || null,
+    };
   } catch (error) {
     if (error.name === 'TokenExpiredError')
       throw new AppError('TOKEN_EXPIRED', 'Token expired', 401);
