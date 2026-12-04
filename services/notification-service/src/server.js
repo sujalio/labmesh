@@ -12,6 +12,7 @@ import './models/notification-log.model.js';
 import { createKafkaEventConsumer } from './infra/kafka.consumer.js';
 import { createNotificationRepository } from './repositories/notification.repository.js';
 import { createNotificationService } from './services/notification.service.js';
+import { createNotificationHub } from './infra/ws.hub.js';
 
 const env = loadEnv();
 const redis = env.redisUrl ? createRedisClient(env.redisUrl) : null;
@@ -22,7 +23,8 @@ if (redis)
     .catch((err) => console.warn('[notification-service] Redis connect failed:', err.name));
 
 const repository = createNotificationRepository();
-const service = createNotificationService({ notificationRepository: repository });
+const realtimeHub = createNotificationHub();
+const service = createNotificationService({ notificationRepository: repository, realtimeHub });
 const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
@@ -51,6 +53,7 @@ const server = app.listen(env.port, '0.0.0.0', () => {
     console.warn('[notification-service] Background MongoDB connect error:', err.name);
   });
 });
+realtimeHub.attach(server, { jwtSecret: env.jwtSecret, tokenRevocationStore });
 
 let isShuttingDown = false;
 
@@ -61,6 +64,7 @@ async function shutdown(signal) {
   console.log(`[notification-service] Received ${signal}. Shutting down.`);
   stopDbConnectionRetries();
   await consumer.stop().catch(() => {});
+  realtimeHub.close();
 
   server.close(async (error) => {
     if (error) {

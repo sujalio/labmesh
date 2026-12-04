@@ -14,17 +14,37 @@ function clean(x) {
       .map(([k, v]) => [k, clean(v)])
   );
 }
-export function createNotificationService({ notificationRepository }) {
+export function createNotificationService({ notificationRepository, realtimeHub }) {
+  async function deliverIfConnected(created) {
+    if (created.deliveryStatus !== 'PENDING' || !realtimeHub) return created;
+    let delivered = false;
+    try {
+      delivered = realtimeHub.pushToUser(String(created.userId), {
+        type: 'notification',
+        data: created,
+      });
+    } catch {}
+    if (!delivered) return created;
+    try {
+      return (
+        (await notificationRepository.updateById(created.id, {
+          deliveryStatus: 'DELIVERED',
+          deliveredAt: new Date(),
+        })) || created
+      );
+    } catch {
+      return created;
+    }
+  }
   return {
     async createNotification(raw) {
       const d = validateCreateNotificationInput(raw);
       try {
-        return {
-          notification: await notificationRepository.create({
-            ...d,
-            deliveredAt: d.deliveryStatus === 'DELIVERED' ? new Date() : null,
-          }),
-        };
+        const created = await notificationRepository.create({
+          ...d,
+          deliveredAt: d.deliveryStatus === 'DELIVERED' ? new Date() : null,
+        });
+        return { notification: await deliverIfConnected(created) };
       } catch (e) {
         if (e.code === 11000)
           throw new AppError('DUPLICATE_NOTIFICATION', 'Notification already exists', 409);
@@ -63,7 +83,7 @@ export function createNotificationService({ notificationRepository }) {
         eventType = event?.eventType;
       if (!eventId || !userId || !eventType) return { skipped: true };
       try {
-        return await notificationRepository.create({
+        const created = await notificationRepository.create({
           userId: String(userId),
           eventId: String(eventId),
           eventType: String(eventType),
@@ -72,6 +92,7 @@ export function createNotificationService({ notificationRepository }) {
           deliveryStatus: 'PENDING',
           deliveredAt: null,
         });
+        return { notification: await deliverIfConnected(created) };
       } catch (e) {
         if (e.code === 11000) return { duplicate: true };
         throw e;
