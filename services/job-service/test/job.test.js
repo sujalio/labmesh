@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { verifyAccessToken } from '../src/utils/jwt.js';
+import { AppError } from '../src/utils/app-error.js';
 const secret = 'job-http-test-secret-with-32-characters';
 const ownerId = '507f1f77bcf86cd799439011',
   otherId = '507f1f77bcf86cd799439012',
@@ -58,10 +59,59 @@ function stubRepository() {
     },
   };
 }
-function fixture() {
+function fixture(workerClient) {
   const repository = stubRepository();
-  return { app: createApp({ jwtSecret: secret, jobRepository: repository }), repository };
+  return {
+    app: createApp({ jwtSecret: secret, jobRepository: repository, workerClient }),
+    repository,
+  };
 }
+
+it('dispatches to worker, persists success or failure, and enforces admin and status guards', async () => {
+  const calls = [];
+  const client = {
+    async runTask({ payload }) {
+      calls.push(payload);
+      return { status: 'SUCCEEDED', ...payload };
+    },
+  };
+  const { app, repository } = fixture(client);
+  const first = await create(app);
+  const id = first.body.data.job.id;
+  const path = `/jobs/${id}/dispatch`;
+  assert.equal((await request(app).post(path).set('Authorization', bearer()).send({})).status, 403);
+  const done = await request(app)
+    .post(path)
+    .set('Authorization', bearer('admin', adminId))
+    .send({ durationMs: 15 });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.data.job.status, 'COMPLETED');
+  assert.equal(done.body.data.job.attemptCount, 1);
+  assert.equal(done.body.data.execution.status, 'SUCCEEDED');
+  assert.equal(calls[0].durationMs, 15);
+  assert.equal(
+    (await request(app).post(path).set('Authorization', bearer('admin', adminId)).send({})).status,
+    409
+  );
+  const second = await create(app);
+  client.runTask = async () => ({ status: 'FAILED' });
+  const failed = await request(app)
+    .post(`/jobs/${second.body.data.job.id}/dispatch`)
+    .set('Authorization', bearer('admin', adminId))
+    .send({});
+  assert.equal(failed.status, 200);
+  assert.equal(failed.body.data.job.status, 'FAILED');
+  const third = await create(app);
+  client.runTask = async () => {
+    throw new AppError('WORKER_UNAVAILABLE', 'offline', 502);
+  };
+  const outage = await request(app)
+    .post(`/jobs/${third.body.data.job.id}/dispatch`)
+    .set('Authorization', bearer('admin', adminId))
+    .send({});
+  assert.equal(outage.status, 502);
+  assert.equal((await repository.findById(third.body.data.job.id)).status, 'FAILED');
+});
 const input = {
   reservationId: 'res-1',
   jobType: 'sim-benchmark',

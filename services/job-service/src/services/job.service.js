@@ -8,6 +8,7 @@ import {
   validateCreateJobInput,
   validateUpdateJobInput,
   validateListJobsQuery,
+  validateDispatchJobInput,
 } from '../validators/job.validator.js';
 import { AppError } from '../utils/app-error.js';
 const notFound = () => new AppError('JOB_NOT_FOUND', 'Job not found', 404);
@@ -27,8 +28,49 @@ const transitions = {
   FAILED: [JOB_STATUSES.QUEUED],
   UNCERTAIN: [JOB_STATUSES.QUEUED],
 };
-export function createJobService({ jobRepository }) {
+export function createJobService({ jobRepository, workerClient }) {
   return {
+    async dispatchJob(auth, id, rawBody) {
+      if (auth.role !== ROLES.ADMIN) throw forbidden();
+      if (!workerClient)
+        throw new AppError('WORKER_UNAVAILABLE', 'Execution worker failed to run task', 502);
+      const input = validateDispatchJobInput(rawBody);
+      const existing = await jobRepository.findById(id);
+      if (!existing) throw notFound();
+      if (![JOB_STATUSES.SUBMITTED, JOB_STATUSES.QUEUED].includes(existing.status))
+        throw transition();
+      const nextAttemptCount = existing.attemptCount + 1;
+      const nextAttemptId = `attempt-${nextAttemptCount}`;
+      const running = await jobRepository.updateById(id, {
+        status: JOB_STATUSES.RUNNING,
+        attemptCount: nextAttemptCount,
+        currentAttemptId: nextAttemptId,
+      });
+      if (!running) throw notFound();
+      let result;
+      let failure;
+      try {
+        result = await workerClient.runTask({
+          payload: {
+            jobId: existing.id,
+            attemptId: nextAttemptId,
+            jobType: existing.jobType,
+            parameters: existing.parameters,
+            ...(input.durationMs !== undefined ? { durationMs: input.durationMs } : {}),
+            simulateFailure: input.simulateFailure,
+          },
+        });
+      } catch (error) {
+        failure = error;
+      }
+      const job = await jobRepository.updateById(id, {
+        status: result?.status === 'SUCCEEDED' ? JOB_STATUSES.COMPLETED : JOB_STATUSES.FAILED,
+        currentAttemptId: null,
+      });
+      if (!job) throw notFound();
+      if (failure) throw failure;
+      return { job, execution: result };
+    },
     async createJob(auth, rawBody) {
       const input = validateCreateJobInput(rawBody);
       return {

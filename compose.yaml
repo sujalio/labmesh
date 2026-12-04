@@ -266,6 +266,8 @@ services:
     environment:
       NODE_ENV: development
       PORT: '3001'
+      SCHEDULER_SERVICE_URL: http://scheduler-service:3003
+      INTERNAL_REQUEST_TIMEOUT_MS: '5000'
       JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
       MONGODB_URI: mongodb://labmesh_request_user:${MONGO_REQUEST_PASSWORD:?Set the request Service password in .env}@mongodb:27017/labmesh_requests?authSource=labmesh_requests&replicaSet=rs0
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
@@ -356,6 +358,8 @@ services:
     environment:
       NODE_ENV: development
       PORT: '3004'
+      EXECUTION_WORKER_URL: http://execution-worker:3100
+      WORKER_REQUEST_TIMEOUT_MS: '5000'
       JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
       MONGODB_URI: mongodb://labmesh_job_user:${MONGO_JOB_PASSWORD:?Set the job Service password in .env}@mongodb:27017/labmesh_jobs?authSource=labmesh_jobs&replicaSet=rs0
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
@@ -392,10 +396,19 @@ services:
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
       MONGODB_READINESS_TIMEOUT_MS: '2000'
       MONGODB_RETRY_INTERVAL_MS: '5000'
+      JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
+      KAFKA_BROKERS: 'kafka:9092'
+      KAFKA_CLIENT_ID: notification-service
+      KAFKA_GROUP_ID: notification-service-group
+      KAFKA_TOPICS: 'user-events,request-events,resource-events,job-events'
     depends_on:
       mongodb:
         condition: service_healthy
       mongodb-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:
@@ -421,10 +434,19 @@ services:
       MONGODB_CONNECT_TIMEOUT_MS: '5000'
       MONGODB_READINESS_TIMEOUT_MS: '2000'
       MONGODB_RETRY_INTERVAL_MS: '5000'
+      JWT_SECRET: '${JWT_SECRET:?Set JWT_SECRET in .env (min 32 chars)}'
+      KAFKA_BROKERS: 'kafka:9092'
+      KAFKA_CLIENT_ID: audit-service
+      KAFKA_GROUP_ID: audit-service-group
+      KAFKA_TOPICS: 'user-events,request-events,resource-events,job-events'
     depends_on:
       mongodb:
         condition: service_healthy
       mongodb-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:

@@ -49,6 +49,15 @@ export function loadEnv(envSource = process.env) {
     'MONGODB_RETRY_INTERVAL_MS',
     errors
   );
+  const jwtSecret = envSource.JWT_SECRET?.trim();
+  if (!jwtSecret || jwtSecret.length < 32)
+    errors.push('JWT_SECRET must be at least 32 characters.');
+  const kafkaBrokers = (envSource.KAFKA_BROKERS || 'kafka:9092')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (!kafkaBrokers.length || kafkaBrokers.some((x) => !/^[^\s:,]+:\d+$/.test(x)))
+    errors.push('KAFKA_BROKERS must be a comma-separated host:port list.');
 
   if (errors.length > 0) {
     throw new Error(`Configuration validation failed:\n - ${errors.join('\n - ')}`);
@@ -61,5 +70,13 @@ export function loadEnv(envSource = process.env) {
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,
+    jwtSecret,
+    kafkaBrokers,
+    kafkaClientId: envSource.KAFKA_CLIENT_ID || 'audit-service',
+    kafkaGroupId: envSource.KAFKA_GROUP_ID || 'audit-service-group',
+    kafkaTopics: (envSource.KAFKA_TOPICS || 'user-events,request-events,resource-events,job-events')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean),
   });
 }

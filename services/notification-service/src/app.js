@@ -1,9 +1,14 @@
 import express from 'express';
 import { createHealthRouter } from './routes/health.routes.js';
+import { createNotificationRouter } from './routes/notification.routes.js';
+import { createNotificationService } from './services/notification.service.js';
+import { createNotificationRepository } from './repositories/notification.repository.js';
+import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(options = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(express.json({ limit: '1mb' }));
   app.use(
     '/health',
     createHealthRouter({
@@ -11,5 +16,17 @@ export function createApp(options = {}) {
       readinessTimeoutMs: options.readinessTimeoutMs,
     })
   );
+  if (options.jwtSecret) {
+    const service =
+      options.notificationService ||
+      createNotificationService({
+        notificationRepository: options.notificationRepository || createNotificationRepository(),
+      });
+    app.use('/', createNotificationRouter({ service, jwtSecret: options.jwtSecret }));
+    app.use((req, res) =>
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } })
+    );
+    app.use(errorHandler);
+  }
   return app;
 }

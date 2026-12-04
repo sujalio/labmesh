@@ -44,6 +44,18 @@ export function validateCreateJobInput(body) {
     retrySafe: body.retrySafe === undefined ? false : retrySafe(body.retrySafe),
   };
 }
+export function validateDispatchJobInput(body) {
+  if (body === undefined || body === null) return { durationMs: undefined, simulateFailure: false };
+  if (!plain(body)) fail('body', 'Must be a JSON object');
+  if (
+    body.durationMs !== undefined &&
+    (typeof body.durationMs !== 'number' || !Number.isFinite(body.durationMs))
+  )
+    fail('durationMs', 'Must be a finite number');
+  if (body.simulateFailure !== undefined && typeof body.simulateFailure !== 'boolean')
+    fail('simulateFailure', 'Must be a boolean');
+  return { durationMs: body.durationMs, simulateFailure: body.simulateFailure ?? false };
+}
 export function validateUpdateJobInput(body) {
   if (!plain(body)) fail('body', 'Must be a JSON object');
   const patch = {};

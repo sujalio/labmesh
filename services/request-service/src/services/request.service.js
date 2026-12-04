@@ -3,6 +3,7 @@ import {
   validateCreateRequestInput,
   validateListRequestsQuery,
   validateUpdateRequestInput,
+  validateScheduleRequestInput,
 } from '../validators/request.validator.js';
 import { AppError } from '../utils/app-error.js';
 
@@ -14,8 +15,41 @@ function forbidden() {
   return new AppError('FORBIDDEN', 'Insufficient permissions', 403);
 }
 
-export function createRequestService({ requestRepository }) {
+export function createRequestService({ requestRepository, schedulerClient }) {
   return {
+    async scheduleRequest(auth, id, rawBody, token) {
+      if (auth.role !== ROLES.ADMIN) throw forbidden();
+      if (!schedulerClient)
+        throw new AppError(
+          'SCHEDULER_UNAVAILABLE',
+          'Failed to create reservation in scheduler-service',
+          502
+        );
+      const input = validateScheduleRequestInput(rawBody);
+      const existing = await requestRepository.findById(id);
+      if (!existing) throw notFound();
+      if (TERMINAL_REQUEST_STATUSES.includes(existing.status))
+        throw new AppError('INVALID_STATUS_TRANSITION', 'Request cannot be scheduled', 409);
+      const startTime = input.startTime ?? new Date(existing.requestedStart);
+      const endTime = input.endTime ?? new Date(existing.requestedEnd);
+      if (endTime <= startTime) throw new AppError('VALIDATION_ERROR', 'Validation failed', 400);
+      const reservation = await schedulerClient.createReservation({
+        token,
+        payload: {
+          requestId: existing.id,
+          resourceId: input.resourceId,
+          userId: existing.userId,
+          startTime: startTime.toISOString(),
+          endTime: endTime.toISOString(),
+        },
+      });
+      const updated = await requestRepository.updateById(id, {
+        status: REQUEST_STATUSES.SCHEDULED,
+        reservationId: reservation.id,
+      });
+      if (!updated) throw notFound();
+      return { request: updated, reservation };
+    },
     async createRequest(auth, rawBody) {
       const input = validateCreateRequestInput(rawBody);
       const request = await requestRepository.create({

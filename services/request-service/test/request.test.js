@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { verifyAccessToken } from '../src/utils/jwt.js';
+import { AppError } from '../src/utils/app-error.js';
 
 const secret = 'request-http-test-secret-with-32-characters';
 const ownerId = '507f1f77bcf86cd799439011';
@@ -71,10 +72,81 @@ function createStubRepository() {
   };
 }
 
-function fixture() {
+function fixture(schedulerClient) {
   const repository = createStubRepository();
-  return { app: createApp({ jwtSecret: secret, requestRepository: repository }), repository };
+  return {
+    app: createApp({ jwtSecret: secret, requestRepository: repository, schedulerClient }),
+    repository,
+  };
 }
+
+it('schedules through the injected scheduler and handles authorization, conflict, missing IDs, and outage', async () => {
+  const calls = [];
+  const client = {
+    async createReservation(input) {
+      calls.push(input);
+      return { id: 'reservation-1' };
+    },
+  };
+  const { app } = fixture(client);
+  const created = await create(app);
+  const id = created.body.data.request.id;
+  const path = `/${id}/schedule`;
+  const body = { resourceId: 'resource-1' };
+  assert.equal(
+    (await request(app).post(path).set('Authorization', bearer()).send(body)).status,
+    403
+  );
+  const scheduled = await request(app)
+    .post(path)
+    .set('Authorization', bearer('admin', adminId))
+    .send(body);
+  assert.equal(scheduled.status, 200);
+  assert.equal(scheduled.body.data.request.status, 'SCHEDULED');
+  assert.equal(scheduled.body.data.request.reservationId, 'reservation-1');
+  assert.equal(calls[0].payload.userId, ownerId);
+  assert.equal(calls[0].payload.requestId, id);
+  assert.ok(calls[0].token);
+  assert.equal(
+    (await request(app).post(path).set('Authorization', bearer('admin', adminId)).send(body))
+      .status,
+    409
+  );
+  assert.equal(
+    (
+      await request(app)
+        .post('/507f1f77bcf86cd799439014/schedule')
+        .set('Authorization', bearer('admin', adminId))
+        .send(body)
+    ).status,
+    404
+  );
+  const second = await create(app);
+  client.createReservation = async () => {
+    throw new AppError('RESERVATION_CONFLICT', 'conflict', 409);
+  };
+  assert.equal(
+    (
+      await request(app)
+        .post(`/${second.body.data.request.id}/schedule`)
+        .set('Authorization', bearer('admin', adminId))
+        .send(body)
+    ).status,
+    409
+  );
+  client.createReservation = async () => {
+    throw new AppError('SCHEDULER_UNAVAILABLE', 'offline', 502);
+  };
+  assert.equal(
+    (
+      await request(app)
+        .post(`/${second.body.data.request.id}/schedule`)
+        .set('Authorization', bearer('admin', adminId))
+        .send(body)
+    ).status,
+    502
+  );
+});
 
 const input = {
   requestType: 'JOB',

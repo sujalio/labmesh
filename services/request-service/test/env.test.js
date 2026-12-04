@@ -8,6 +8,14 @@ const base = {
 };
 
 describe('Request Service environment', () => {
+  it('validates scheduler endpoint and timeout', () => {
+    assert.equal(loadEnv(base).schedulerServiceUrl, 'http://scheduler-service:3003');
+    assert.equal(loadEnv(base).internalRequestTimeoutMs, 5000);
+    assert.throws(
+      () => loadEnv({ ...base, INTERNAL_REQUEST_TIMEOUT_MS: '0' }),
+      /INTERNAL_REQUEST_TIMEOUT_MS/
+    );
+  });
   it('uses service defaults', () => {
     const env = loadEnv(base);
     assert.equal(env.nodeEnv, 'development');

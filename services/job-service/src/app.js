@@ -3,6 +3,7 @@ import { createHealthRouter } from './routes/health.routes.js';
 import { createJobRouter } from './routes/job.routes.js';
 import { createJobRepository } from './repositories/job.repository.js';
 import { createJobService } from './services/job.service.js';
+import { createWorkerClient } from './clients/worker.client.js';
 import { notFoundHandler, errorHandler } from './middleware/error-handler.js';
 
 export function createApp(options = {}) {
@@ -19,7 +20,15 @@ export function createApp(options = {}) {
   if (options.jobService || options.jwtSecret) {
     const jobService =
       options.jobService ||
-      createJobService({ jobRepository: options.jobRepository || createJobRepository() });
+      createJobService({
+        jobRepository: options.jobRepository || createJobRepository(),
+        workerClient:
+          options.workerClient ||
+          createWorkerClient({
+            baseUrl: options.executionWorkerUrl,
+            timeoutMs: options.workerRequestTimeoutMs,
+          }),
+      });
     app.use('/', createJobRouter({ jobService, jwtSecret: options.jwtSecret }));
   }
   app.use(notFoundHandler);

@@ -38,6 +38,14 @@ export function loadEnv(envSource = process.env) {
   if (jwtSecret.length < 32) {
     errors.push('Missing or invalid JWT_SECRET. Must be at least 32 characters.');
   }
+  const schedulerServiceUrl = envSource.SCHEDULER_SERVICE_URL || 'http://scheduler-service:3003';
+  if (!/^https?:\/\/[^\s/]+$/.test(schedulerServiceUrl))
+    errors.push('Invalid SCHEDULER_SERVICE_URL.');
+  const internalRequestTimeoutMs = parseStrictPositiveInt(
+    envSource.INTERNAL_REQUEST_TIMEOUT_MS || '5000',
+    'INTERNAL_REQUEST_TIMEOUT_MS',
+    errors
+  );
 
   const mongodbConnectTimeoutMs = parseStrictPositiveInt(
     envSource.MONGODB_CONNECT_TIMEOUT_MS || '5000',
@@ -64,6 +72,8 @@ export function loadEnv(envSource = process.env) {
     port,
     mongodbUri: mongodbUri.trim(),
     jwtSecret,
+    schedulerServiceUrl,
+    internalRequestTimeoutMs,
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

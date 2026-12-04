@@ -36,6 +36,14 @@ export function loadEnv(envSource = process.env) {
   const jwtSecret = typeof envSource.JWT_SECRET === 'string' ? envSource.JWT_SECRET.trim() : '';
   if (jwtSecret.length < 32)
     errors.push('Missing or invalid JWT_SECRET. Must be at least 32 characters.');
+  const executionWorkerUrl = envSource.EXECUTION_WORKER_URL || 'http://execution-worker:3100';
+  if (!/^https?:\/\/[^\s/]+$/.test(executionWorkerUrl))
+    errors.push('Invalid EXECUTION_WORKER_URL.');
+  const workerRequestTimeoutMs = parseStrictPositiveInt(
+    envSource.WORKER_REQUEST_TIMEOUT_MS || '5000',
+    'WORKER_REQUEST_TIMEOUT_MS',
+    errors
+  );
 
   const mongodbConnectTimeoutMs = parseStrictPositiveInt(
     envSource.MONGODB_CONNECT_TIMEOUT_MS || '5000',
@@ -62,6 +70,8 @@ export function loadEnv(envSource = process.env) {
     port,
     mongodbUri: mongodbUri.trim(),
     jwtSecret,
+    executionWorkerUrl,
+    workerRequestTimeoutMs,
     mongodbConnectTimeoutMs,
     mongodbReadinessTimeoutMs,
     mongodbRetryIntervalMs,

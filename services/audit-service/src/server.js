@@ -7,13 +7,28 @@ import {
 } from './db/connection.js';
 import { createApp } from './app.js';
 import './models/audit-log.model.js';
+import { createKafkaEventConsumer } from './infra/kafka.consumer.js';
+import { createAuditRepository } from './repositories/audit.repository.js';
+import { createAuditService } from './services/audit.service.js';
 
 const env = loadEnv();
 
+const repository = createAuditRepository();
+const service = createAuditService({ auditRepository: repository });
 const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
+  jwtSecret: env.jwtSecret,
+  auditService: service,
 });
+const consumer = createKafkaEventConsumer({
+  brokers: env.kafkaBrokers,
+  clientId: env.kafkaClientId,
+  groupId: env.kafkaGroupId,
+  topics: env.kafkaTopics,
+  onEvent: service.handleDomainEvent,
+});
+consumer.start();
 
 const server = app.listen(env.port, '0.0.0.0', () => {
   console.log(
@@ -36,6 +51,7 @@ async function shutdown(signal) {
 
   console.log(`[audit-service] Received ${signal}. Shutting down.`);
   stopDbConnectionRetries();
+  await consumer.stop().catch(() => {});
 
   server.close(async (error) => {
     if (error) {

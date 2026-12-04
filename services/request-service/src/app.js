@@ -3,6 +3,7 @@ import { createHealthRouter } from './routes/health.routes.js';
 import { createRequestRouter } from './routes/request.routes.js';
 import { createRequestRepository } from './repositories/request.repository.js';
 import { createRequestService } from './services/request.service.js';
+import { createSchedulerClient } from './clients/scheduler.client.js';
 import { notFoundHandler, errorHandler } from './middleware/error-handler.js';
 
 export function createApp(options = {}) {
@@ -21,6 +22,12 @@ export function createApp(options = {}) {
       options.requestService ||
       createRequestService({
         requestRepository: options.requestRepository || createRequestRepository(),
+        schedulerClient:
+          options.schedulerClient ||
+          createSchedulerClient({
+            baseUrl: options.schedulerServiceUrl,
+            timeoutMs: options.internalRequestTimeoutMs,
+          }),
       });
     app.use('/', createRequestRouter({ requestService, jwtSecret: options.jwtSecret }));
   }

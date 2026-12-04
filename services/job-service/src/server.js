@@ -14,6 +14,8 @@ const app = createApp({
   dbChecker: checkDbReadiness,
   readinessTimeoutMs: env.mongodbReadinessTimeoutMs,
   jwtSecret: env.jwtSecret,
+  executionWorkerUrl: env.executionWorkerUrl,
+  workerRequestTimeoutMs: env.workerRequestTimeoutMs,
 });
 
 const server = app.listen(env.port, '0.0.0.0', () => {

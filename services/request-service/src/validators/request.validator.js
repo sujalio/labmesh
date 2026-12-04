@@ -74,6 +74,21 @@ export function validateCreateRequestInput(body) {
   return { requestType, requiredCapabilities, requestedStart, requestedEnd };
 }
 
+export function validateScheduleRequestInput(body) {
+  if (!isPlainObject(body)) fail('body', 'Must be a JSON object');
+  if (
+    typeof body.resourceId !== 'string' ||
+    !body.resourceId.trim() ||
+    body.resourceId.trim().length > 128
+  )
+    fail('resourceId', 'Must be a non-empty string of at most 128 characters');
+  const startTime =
+    body.startTime === undefined ? undefined : validateDate(body.startTime, 'startTime');
+  const endTime = body.endTime === undefined ? undefined : validateDate(body.endTime, 'endTime');
+  if (startTime && endTime && endTime <= startTime) fail('endTime', 'Must be after startTime');
+  return { resourceId: body.resourceId.trim(), startTime, endTime };
+}
+
 export function validateUpdateRequestInput(body) {
   if (!isPlainObject(body)) fail('body', 'Must be a JSON object');
   const patch = {};

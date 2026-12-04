@@ -6,6 +6,14 @@ const base = {
   JWT_SECRET: 'job-test-secret-with-at-least-32-characters',
 };
 describe('Job Service environment', () => {
+  it('validates worker endpoint and timeout', () => {
+    assert.equal(loadEnv(base).executionWorkerUrl, 'http://execution-worker:3100');
+    assert.equal(loadEnv(base).workerRequestTimeoutMs, 5000);
+    assert.throws(
+      () => loadEnv({ ...base, WORKER_REQUEST_TIMEOUT_MS: '0' }),
+      /WORKER_REQUEST_TIMEOUT_MS/
+    );
+  });
   it('uses defaults', () => {
     const env = loadEnv(base);
     assert.equal(env.port, 3004);
